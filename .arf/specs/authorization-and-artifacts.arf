@@ -1,0 +1,38 @@
+schema_version = 2
+status = "draft"
+what = "Enforce per-service/workspace permissions and safe artifact access."
+why = "Remote context handoff must not become unrestricted local execution or file export."
+how = "Represent operator-configured workspace roots and principal grants in the permission manager. Separate read, execute, message and artifact permissions. Validate before dispatch and on every retrieval/resume. Snapshot permitted regular-file artifacts into private storage using descriptor-relative safe reads; use artifact IDs for retrieval."
+backup = "Keep the feature disabled until its contract tests pass; preserve persisted data and report unsupported behavior explicitly."
+
+[context]
+scope = [
+    "Local administrative identity is distinct from OAuth user identity and session-scoped agent mailbox credentials.",
+    "No arbitrary config, executable, environment, shell command or filesystem API is exposed over MCP.",
+    "Artifact metadata includes digest, size, media type, task/session ownership, provenance and completeness.",
+    "Audit grants, executions, native approval decisions and artifact exports without prompt or token contents.",
+]
+non_goals = ["Protection from a hostile host administrator, custom sandbox implementation, automatic fetching of remote attachments."]
+inputs = "Configured canonical roots, authenticated principal, target resource and operation. Reject traversal, symlink escapes, special files, invalid lineage and unauthorized native permission profiles. Arbitrary URLs remain data, not fetch instructions."
+outputs = "Explicit authorization decision and immutable bounded artifact chunks. Default artifact limit 10 MiB per file and 100 MiB per task, with quota errors and no silent truncation."
+acceptance = [
+    "Read-only principals cannot create/resume/submit/cancel tasks or forge mailbox senders.",
+    "Unauthorized IDs do not reveal other users metadata or existence.",
+    "Symlink replacement between inspection and read cannot export data outside authorized roots; unsafe platform behavior fails closed.",
+    "A cwd allowlist is never reported as native filesystem isolation; execution refuses native permissions broader than the configured grant.",
+    "Logs omit credentials and task payloads; local state directories are owner-only.",
+]
+tests = [
+    "Test traversal, symlink races, hard-link handling, device/FIFO files and foreign task/artifact IDs.",
+    "Use a real native task against an out-of-root secret fixture to verify the selected sandbox profile.",
+    "Capture logs for sensitive fixtures and assert no token/prompt leakage.",
+    "Verify immutable artifact bytes/digests after the source file changes.",
+]
+evidence = [
+    "User brief: Agent Harness Bridge, plus clarified context handoff and service-neutral scope.",
+    "docs/feasibility.md; docs/adr/0001-service-neutral-bridge.md; docs/threat-model.md.",
+    "Baseline 2026-11-30: Osmosis contains research documents and an empty .arf/specs directory; no implementation or Git repository. No source revision exists.",
+    "ARF format inspected at ec5e158e50d449ae954e44db856ec0cf67a00f1a in /home/urho/dev/arf; its working tree was clean during inspection.",
+]
+risks = ["Native MCP tools can access services outside the filesystem sandbox; same-OS-user attackers remain outside this initial isolation boundary."]
+open_questions = ["Which supported native permission profile or explicit OS isolation provides the required read restrictions on the installed Codex build?"]

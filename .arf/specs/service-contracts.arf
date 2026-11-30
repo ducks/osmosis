@@ -1,0 +1,36 @@
+schema_version = 2
+status = "draft"
+what = "Define service-neutral context, task, session, message and artifact contracts."
+why = "Support context handoffs across services without forcing every service to behave like an agent."
+how = "Use opaque typed IDs, versioned Serde envelopes and generated JSON schemas. Define an adapter trait for capability discovery, session discovery/read/create/resume, submission, event streaming, cancellation and artifact retrieval. Model support as supported, unsupported or unavailable with constraints."
+backup = "Keep the feature disabled until its contract tests pass; preserve persisted data and report unsupported behavior explicitly."
+
+[context]
+scope = [
+    "A service registration can advertise messaging or artifact capabilities without session/execution capabilities; list_agents is the agent-capable view.",
+    "Context bundles contain objective, summary/excerpts, constraints, decisions, open questions, acceptance criteria, provenance and artifact references.",
+    "Messages contain ID, correlation ID, sender, recipient, nullable session/task IDs, parent message ID, type, UTC timestamp, typed payload, artifact references and delivery status.",
+    "Message types: task, result, question, decision, review, error, status; none grants execution authority.",
+]
+non_goals = ["Automatic transcript synchronization, copying proprietary prompts, model routing, recursive orchestration."]
+inputs = "Authenticated actor context plus validated typed requests. User-selected task instructions and untrusted reference material remain distinct fields. Reject unsupported schema versions, invalid IDs, oversized content and inconsistent lineage."
+outputs = "Typed responses and structured errors including unsupported_operation, permission_denied, session_busy, incompatible_protocol, deadline_exceeded, idempotency_conflict and outcome_unknown. IDs and safe diagnostics are returned without sensitive payloads."
+acceptance = [
+    "A deterministic mock agent and a message-only mock service use the same registry without fabricated sessions.",
+    "All fourteen MCP request/response types map to core contracts; no Codex wire types escape the adapter.",
+    "Default limits are explicit: 256 KiB context bundle, 64 KiB message, 100 items per page, 256 KiB artifact chunk; configuration may lower them.",
+    "Cross-service and parent/task/session references are checked before acceptance.",
+]
+tests = [
+    "Round-trip each envelope through Serde and validate fixtures against generated schemas.",
+    "Run adapter contract tests against both mocks, including unsupported operations and malformed/oversized input.",
+    "Assert text claiming to grant permission never changes authenticated actor context.",
+]
+evidence = [
+    "User brief: Agent Harness Bridge, plus clarified context handoff and service-neutral scope.",
+    "docs/feasibility.md; docs/adr/0001-service-neutral-bridge.md; docs/threat-model.md.",
+    "Baseline 2026-11-30: Osmosis contains research documents and an empty .arf/specs directory; no implementation or Git repository. No source revision exists.",
+    "ARF format inspected at ec5e158e50d449ae954e44db856ec0cf67a00f1a in /home/urho/dev/arf; its working tree was clean during inspection.",
+]
+risks = []
+open_questions = []

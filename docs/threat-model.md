@@ -1,0 +1,33 @@
+# Initial threat model
+
+Status: design requirements, not implemented controls. See the [feasibility report](feasibility.md).
+
+## Assets and boundaries
+
+Protect source files, local credentials, native histories, context bundles, task execution authority, mailbox identities, artifacts, and audit integrity. Boundaries are ChatGPT/client → authenticated MCP ingress → core authorization → local adapter/native harness → filesystem and external tools. SQLite and artifact storage are separate sensitive assets. Tunnel control-plane credentials and application OAuth credentials serve different purposes.
+
+Trust the configured local operator and explicitly configured native harness. Treat remote tool inputs, agent messages, repository content, native outputs, artifact names, and claimed identities as untrusted. A hostile process with the same OS account can generally tamper with local files; defending against that requires OS isolation beyond SQLite permissions.
+
+| Threat | Required mitigation | Verification |
+| --- | --- | --- |
+| Remote unauthorized execution | OAuth token validation and principal/workspace execution grants; deny by default | Missing, expired, wrong-audience, wrong-scope, revoked, and cross-user requests |
+| Prompt injection / forged approvals | Separate data and authorization; agent credentials cannot approve or re-delegate; authenticated local native-approval response | Mailbox text saying “approved” never changes permissions |
+| Filesystem traversal or symlink race | Resolve configured roots; descriptor-relative access with beneath/no-follow enforcement where supported; snapshot regular files; reject special files | `..`, absolute paths, symlink swaps, hard-link concerns, device/FIFO files, inaccessible roots |
+| Native read access outside workspace | Verify actual native read/write policy and external tool reach; refuse insufficient isolation or require explicitly configured OS isolation | A real native task cannot read a secret fixture outside authorized roots |
+| Excessive native permissions | No arbitrary config/env/command pass-through; retain approval mechanisms; validate policy before create/resume | Full-access configuration or unsupported restrictions blocks execution |
+| Confused deputy / ID guessing | Authorize every object and lineage edge; sender comes from credential; no raw native-ID access bypass | Other principal's task/session/artifact/mailbox denied |
+| Duplicate execution after retry/crash | Durable idempotency receipt, request hash, bounded queue, uncertain outcome reconciliation | Crash before/after native dispatch and before mapping commit |
+| Concurrent mutation | Per-session lock, controlled workspace access, external-session handoff; explicit busy errors | Two clients cannot silently dispatch competing bridge turns |
+| Denial of service | Request/artifact limits, queue quotas, pagination, deadlines, concurrency caps, bounded event buffers | Oversized inputs, event floods, hung adapters, slow consumers |
+| Secret leakage | No payloads/tokens in Tracing by default; protected state/artifact directories; configurable retention | Capture logs from credential-bearing and sensitive-prompt fixtures |
+| Local HTTP attacks | Authentication even on loopback HTTP, Host/Origin validation, no cookie-only implicit authority; no permissive CORS | Malicious browser origin and DNS rebinding cases |
+| Artifact exfiltration / SSRF | Artifact IDs scoped to grants; no automatic URL fetch; size/content checks; audited explicit exports | External URL, unauthorized path, stale/replaced artifact rejected |
+| Approval replay | Bind to native request/session/turn, one-time response, expiry, authenticated person | Old decision cannot approve a new request |
+
+Workspace allowlisting controls what the bridge routes and serves. It does not automatically restrict what Codex can read or which external MCP tools Codex can call. Preserve native policy, but refuse execution where that policy is incompatible with the bridge's authorization. Report the exact limitation through `doctor`.
+
+The bridge must not expose native `thread/shellCommand`, `command/exec`, `process/spawn`, generic filesystem APIs, configuration editing, or arbitrary shell execution through MCP. It delegates authorized tasks to the harness and handles native approval requests instead.
+
+Audit submission, authorization outcome, native mapping, approval request/decision, cancellation, artifact export, and terminal state using principal, resource IDs, timestamps, policy version, and safe result codes. Local audit rows are not tamper-proof against the OS owner. Store required prompts/results as protected application data, not diagnostic logs; define retention and deletion behavior before release.
+
+Residual risks include erroneous authorized code changes, external tools with permissions broader than the filesystem sandbox, side effects completed before cancellation, user oversharing in context bundles, and changed native configuration between runs. Surface these in task results and validation evidence without claiming transaction rollback or perfect context fidelity.

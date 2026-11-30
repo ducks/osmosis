@@ -1,0 +1,40 @@
+schema_version = 2
+status = "draft"
+what = "Expose the minimal authenticated MCP surface and connect it to ChatGPT."
+why = "Allow discussion, context handoff, status retrieval and follow-up through standard service integration."
+how = "Use rmcp Streamable HTTP on loopback. Implement all fourteen typed tools from the ADR with accurate read/write annotations and structuredContent. Use an established OAuth provider and validate issuer, audience, expiry, scopes and workspace grants. Prefer official Secure MCP Tunnel; alternatively use authenticated public HTTPS through a reverse proxy."
+backup = "If tunnel access is unavailable, use an authenticated stable HTTPS endpoint. If ChatGPT access is unavailable, demonstrate a real MCP client and label ChatGPT acceptance blocked, not passed."
+
+[context]
+scope = [
+    "Tools: list_agents, get_agent_capabilities, list_sessions, get_session, create_session, delegate_task, resume_session, get_task_status, get_task_result, cancel_task, send_message, read_messages, list_artifacts, get_artifact.",
+    "delegate_task and resume_session return durable task IDs promptly; resume_session submits an explicit follow-up on the same mapped session.",
+    "Token checks apply on every protected request; HTTP Host/Origin checks and bounded bodies prevent local browser abuse.",
+    "ChatGPT plugin setup and tunnel association are documented; user must explicitly invoke tools and retrieve results.",
+]
+non_goals = ["Public plugin distribution, custom OAuth authorization server, wake-up callbacks, indefinite ChatGPT polling."]
+inputs = "MCP requests with OAuth principal and validated tool arguments. Missing/invalid auth triggers protocol-appropriate challenges. Tool metadata is descriptive, never an authorization substitute."
+outputs = "Bounded paginated responses and task receipts. Acceptance target: under two seconds for receipt creation with an available local database, excluding external transport delay; no MCP call waits for native execution."
+acceptance = [
+    "A real ChatGPT invocation discovers an allowed agent, submits a task and retrieves its result.",
+    "All fourteen advertised tools have matching schema/handler contracts; unsupported adapter capabilities yield structured errors.",
+    "Expired/wrong-audience/read-only tokens cannot execute, including after MCP session initialization.",
+    "Tunnel runtime credentials are distinct from application-user authority and absent from logs/config examples.",
+]
+tests = [
+    "MCP contract tests for list-tools, validation, auth, bounded responses and task polling using a real SDK client.",
+    "Real ChatGPT read, submit and follow-up calls over the configured authenticated connection.",
+    "Revoke credentials and test continued calls on an existing MCP connection; test malicious Origin/Host.",
+    "Exercise duplicate submission after a simulated transport timeout.",
+]
+evidence = [
+    "User brief: Agent Harness Bridge, plus clarified context handoff and service-neutral scope.",
+    "docs/feasibility.md; docs/adr/0001-service-neutral-bridge.md; docs/threat-model.md.",
+    "Baseline 2026-11-30: Osmosis contains research documents and an empty .arf/specs directory; no implementation or Git repository. No source revision exists.",
+    "ARF format inspected at ec5e158e50d449ae954e44db856ec0cf67a00f1a in /home/urho/dev/arf; its working tree was clean during inspection.",
+]
+risks = ["Tunnel access and workspace plugin availability are account-dependent; tunnel transport alone does not establish caller identity."]
+open_questions = [
+    "Which OAuth provider/client registration will be used for the first deployment?",
+    "Does the target workspace have custom MCP and Secure MCP Tunnel access, and does the selected path forward verified user identity?",
+]

@@ -1,0 +1,61 @@
+schema_version = 2
+status = "draft"
+what = "Build Osmosis: a service-neutral context and task bridge, initially ChatGPT to local Codex and back."
+why = "Move a project discussion into a native execution harness and carry results and follow-ups across services without replacing their behavior."
+
+[[steps]]
+order = 1
+spec = "workspace-foundation"
+summary = "Create a reproducible Rust workspace and development checks."
+depends_on = []
+
+[[steps]]
+order = 2
+spec = "service-contracts"
+summary = "Define service-neutral context, task, session, message and artifact contracts."
+depends_on = ["workspace-foundation"]
+
+[[steps]]
+order = 3
+spec = "durable-task-lifecycle"
+summary = "Persist registrations, sessions, tasks, messages, grants, artifact metadata and audit events with safe restart recovery."
+depends_on = ["service-contracts"]
+
+[[steps]]
+order = 4
+spec = "authorization-and-artifacts"
+summary = "Enforce per-service/workspace permissions and safe artifact access."
+depends_on = ["durable-task-lifecycle"]
+
+[[steps]]
+order = 5
+spec = "codex-adapter"
+summary = "Connect authorized Codex threads through the official app-server."
+depends_on = ["authorization-and-artifacts"]
+
+[[steps]]
+order = 6
+spec = "context-and-mailbox"
+summary = "Make context handoffs and return messages durable without implicit execution."
+depends_on = ["codex-adapter"]
+
+[[steps]]
+order = 7
+spec = "mcp-and-chatgpt"
+summary = "Expose the minimal authenticated MCP surface and connect it to ChatGPT."
+depends_on = ["context-and-mailbox"]
+
+[[steps]]
+order = 8
+spec = "administration-and-doctor"
+summary = "Provide a minimal CLI for configuration, inspection, approval and diagnostics."
+depends_on = ["codex-adapter"]
+
+[[steps]]
+order = 9
+spec = "real-end-to-end"
+summary = "Demonstrate the complete ChatGPT-to-Codex handoff and rejection boundaries."
+depends_on = [
+    "mcp-and-chatgpt",
+    "administration-and-doctor",
+]

@@ -1,0 +1,36 @@
+schema_version = 2
+status = "draft"
+what = "Provide a minimal CLI for configuration, inspection, approval and diagnostics."
+why = "Operate and debug the bridge without adding a TUI or exposing administrator powers through agent tools."
+how = "Use Clap with human-readable and versioned JSON output. CLI calls the same core authorization/store contracts. Load explicit configuration with secret references rather than secret values. Add local approval list/inspect/respond commands bound to an authenticated operator."
+backup = "Keep the feature disabled until its contract tests pass; preserve persisted data and report unsupported behavior explicitly."
+
+[context]
+scope = [
+    "Commands: serve, agents list, sessions list/inspect, tasks list/inspect/cancel, messages list, artifacts list, doctor.",
+    "Approval administration and explicit resolution of uncertain task outcomes are local-only, audited operations.",
+    "doctor checks configuration, writable state, migrations, native executable/version/schema, login availability, policy compatibility, authentication, transport and capability availability.",
+    "README covers installation, config, usage, migration/backups, restart recovery, artifact retention and native approval workflow.",
+]
+non_goals = ["TUI, web admin dashboard, remote administration through MCP."]
+inputs = "CLI arguments, configuration path and local operator identity. No default workspace grants; malformed config fails before listening. Probe mode is read-only unless an explicit test task is requested."
+outputs = "Actionable status per check with pass/fail/unknown/unsupported; nonzero exit on required failure. Diagnostics distinguish configured from live-verified integrations. No credentials printed."
+acceptance = [
+    "Every requested example command has a working help entry and meaningful structured output.",
+    "doctor explains the observed read-only native-state failure and does not report adapter execution healthy merely because --version works.",
+    "Approval response is single-use and bound to exact pending request; agent mailbox credentials cannot use this path.",
+    "Local diagnostic checks never create model tasks or change native approval policies.",
+]
+tests = [
+    "CLI integration tests with temp configuration/database, missing executable, read-only state and mock transport failures.",
+    "Snapshot JSON contracts, check exit statuses and scan output for secret fixtures.",
+    "Exercise one real native approval through the CLI and verify its audit trail.",
+]
+evidence = [
+    "User brief: Agent Harness Bridge, plus clarified context handoff and service-neutral scope.",
+    "docs/feasibility.md; docs/adr/0001-service-neutral-bridge.md; docs/threat-model.md.",
+    "Baseline 2026-11-30: Osmosis contains research documents and an empty .arf/specs directory; no implementation or Git repository. No source revision exists.",
+    "ARF format inspected at ec5e158e50d449ae954e44db856ec0cf67a00f1a in /home/urho/dev/arf; its working tree was clean during inspection.",
+]
+risks = []
+open_questions = []

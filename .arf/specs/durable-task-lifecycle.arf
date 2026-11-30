@@ -1,0 +1,38 @@
+schema_version = 2
+status = "draft"
+what = "Persist registrations, sessions, tasks, messages, grants, artifact metadata and audit events with safe restart recovery."
+why = "A short MCP request must create a durable receipt while native work runs asynchronously."
+how = "Use SQLx migrations, SQLite foreign keys, transactions and bounded busy handling. Persist task and idempotency record before dispatch. Store native session/turn IDs when acknowledged. Serialize each session and bound global workers. Recover through native status/history where available rather than replaying uncertain work."
+backup = "Keep the feature disabled until its contract tests pass; preserve persisted data and report unsupported behavior explicitly."
+
+[context]
+scope = [
+    "States queued, dispatching, running, waiting_for_approval, reconciling, succeeded, failed, cancelled, timed_out and outcome_unknown.",
+    "Idempotency keyed by principal, operation and key with canonical request hash; applies to task/session creation and mailbox mutations.",
+    "Default maximum two executing tasks globally, one per session, queue limit 100, task deadline 30 minutes; operator may configure bounded alternatives.",
+    "Store bridge context/results and native references, not complete native histories; durable audit records cover authorization and state transitions.",
+]
+non_goals = ["Distributed workers, automatic retries of uncertain execution, rollback of native side effects."]
+inputs = "Authorized submissions, cancellation requests, adapter acknowledgements/events and process restarts. Deadline includes queue time; approval waits do not extend it. Reject queue overflow with a retryable structured error."
+outputs = "Persistent task receipt returned before execution completion, paginated state/results, and reconciled state after restart. Cancellation acknowledgement is distinct from confirmed interruption."
+acceptance = [
+    "Same idempotency key/content returns the original receipt; changed content returns idempotency_conflict.",
+    "Restart retains session identity and terminal task results; pending dispatch ambiguity never automatically duplicates a native prompt.",
+    "Unknown execution outcomes retain the session lock until reconciled or explicitly resolved by the local operator.",
+    "Timeout requests cancellation; lack of termination evidence yields outcome_unknown with deadline reason, not a false stopped state.",
+    "Failed migration leaves prior data intact and prevents serving against a partially migrated schema.",
+]
+tests = [
+    "Inject crashes before dispatch, after native acceptance, before mapping commit and after terminal event but before result commit.",
+    "Race duplicate submissions and cancellation/completion; assert one receipt and legal terminal transitions.",
+    "Use a controlled clock and mock adapter to test queue limits, deadlines and approval waits.",
+    "Run migration tests from empty and previous supported databases; verify foreign-key integrity.",
+]
+evidence = [
+    "User brief: Agent Harness Bridge, plus clarified context handoff and service-neutral scope.",
+    "docs/feasibility.md; docs/adr/0001-service-neutral-bridge.md; docs/threat-model.md.",
+    "Baseline 2026-11-30: Osmosis contains research documents and an empty .arf/specs directory; no implementation or Git repository. No source revision exists.",
+    "ARF format inspected at ec5e158e50d449ae954e44db856ec0cf67a00f1a in /home/urho/dev/arf; its working tree was clean during inspection.",
+]
+risks = ["Native acceptance and SQLite commit are not atomic; exactly-once external effects cannot be guaranteed."]
+open_questions = []

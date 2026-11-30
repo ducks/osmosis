@@ -1,0 +1,37 @@
+schema_version = 2
+status = "draft"
+what = "Demonstrate the complete ChatGPT-to-Codex handoff and rejection boundaries."
+why = "Validate actual interoperability rather than only mocked task plumbing."
+how = "Use a disposable fixture project and a recorded step-by-step runbook. Discuss the change in ChatGPT, hand over a context bundle, retrieve native work/artifacts, restart bridge, continue the same thread, and retrieve a Codex-authored mailbox message. Capture redacted task/session/event evidence and explicit pass/fail/blocked results."
+backup = "When an integration is unavailable, demonstrate the closest supported real workflow and mark the missing criteria blocked. Retain mock tests as development evidence only."
+
+[context]
+scope = [
+    "Cover all eight original MVP criteria: discovery, submission, native execution, result/artifacts, follow-up, return mailbox, restart persistence and unauthorized request rejection.",
+    "Test real approvals, timeouts/cancellation and idempotent retries independently of the happy path.",
+    "Publish reproducible examples and an acceptance matrix linking each criterion to observable evidence.",
+]
+non_goals = ["Benchmark competitions, additional production adapters, automated multi-agent collaboration."]
+inputs = "Working authenticated ChatGPT connection, native Codex adapter, explicitly allowed fixture directory and local operator for native approval. Missing access is recorded as a blocker, never synthesized."
+outputs = "A real changed fixture with test output, retrieved artifact digest, stable native session ID across restart, mailbox receipt and documented authorization denials. Final report identifies every untested criterion."
+acceptance = [
+    "ChatGPT retrieves a real native result and sends a follow-up that uses the prior thread context.",
+    "Restart preserves mappings/results/mail and retry does not duplicate the submitted work.",
+    "Unauthorized workspace execution and unauthorized artifact reads are denied; native out-of-root secret fixture remains inaccessible.",
+    "Codex itself invokes the mailbox tool and ChatGPT reads the resulting structured message.",
+    "No acceptance criterion passes on mock evidence alone.",
+]
+tests = [
+    "Run the checked-in example from a fresh state directory, then restart and continue.",
+    "Record all eight criteria with task IDs, redacted native IDs, timestamps and artifact digests.",
+    "Run negative auth/filesystem tests and compare denial audit records.",
+    "Run cancellation while awaiting approval and verify no late approval resumes cancelled work.",
+]
+evidence = [
+    "User brief: Agent Harness Bridge, plus clarified context handoff and service-neutral scope.",
+    "docs/feasibility.md; docs/adr/0001-service-neutral-bridge.md; docs/threat-model.md.",
+    "Baseline 2026-11-30: Osmosis contains research documents and an empty .arf/specs directory; no implementation or Git repository. No source revision exists.",
+    "ARF format inspected at ec5e158e50d449ae954e44db856ec0cf67a00f1a in /home/urho/dev/arf; its working tree was clean during inspection.",
+]
+risks = ["Account permissions or native runtime availability may block real checks independently of bridge implementation."]
+open_questions = ["Resolve runtime, sandbox, OAuth, mailbox and ChatGPT access questions in predecessor specs before claiming full acceptance."]

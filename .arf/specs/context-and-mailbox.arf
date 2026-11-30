@@ -1,0 +1,36 @@
+schema_version = 2
+status = "draft"
+what = "Make context handoffs and return messages durable without implicit execution."
+why = "Let users discuss a project in one service and continue it elsewhere with traceable decisions and results."
+how = "Store versioned context bundles referenced by task/message lineage. Provide send_message and read_messages against authorized mailbox IDs. Configure a native Codex MCP connection using a task/session-scoped mailbox credential; filter its exposed capabilities so it cannot submit tasks or approve actions."
+backup = "Keep the feature disabled until its contract tests pass; preserve persisted data and report unsupported behavior explicitly."
+
+[context]
+scope = [
+    "Persist exact submitted bundle and parent links; return artifact references with summaries.",
+    "Authenticated sender attribution, recipient grants, idempotent send and paginated stable reads.",
+    "Delivery status distinguishes stored/available/expired from explicit acknowledgement; reads are nonmutating.",
+    "Agent-side mailbox setup is explicit operator configuration and does not rewrite native system instructions.",
+]
+non_goals = ["ChatGPT wake-up, automatic transcript export, autonomous reply/delegation loops."]
+inputs = "Authorized recipient, task/session lineage, typed message payload and accessible artifact IDs. Reject impersonation, excessive size, cross-owner references and recursive execution attempts."
+outputs = "Durable message receipt and ordered cursor-based mailbox pages. Questions remain messages until a user explicitly submits a follow-up task; they do not grant permissions or wake ChatGPT."
+acceptance = [
+    "Codex can write a structured result/question that ChatGPT can retrieve after restart.",
+    "A task-type or decision-type message never creates a task or resolves native approval.",
+    "Repeated sends with the same key create one message; repeated reads return consistent data without implied human acknowledgement.",
+    "A message-only mock service participates without an agent session or native tool overrides.",
+]
+tests = [
+    "Round-trip every message type with provenance and artifacts across restart.",
+    "Test spoofed sender/recipient/task IDs and scoped-credential attempts to invoke execution.",
+    "Real Codex mailbox tool call is demonstrated separately from a bridge-generated completion message.",
+]
+evidence = [
+    "User brief: Agent Harness Bridge, plus clarified context handoff and service-neutral scope.",
+    "docs/feasibility.md; docs/adr/0001-service-neutral-bridge.md; docs/threat-model.md.",
+    "Baseline 2026-11-30: Osmosis contains research documents and an empty .arf/specs directory; no implementation or Git repository. No source revision exists.",
+    "ARF format inspected at ec5e158e50d449ae954e44db856ec0cf67a00f1a in /home/urho/dev/arf; its working tree was clean during inspection.",
+]
+risks = ["Native MCP credential delivery and tool visibility must be scoped without leaking secrets into prompts."]
+open_questions = ["Which supported Codex MCP configuration mechanism scopes mailbox credentials to bridge-owned sessions in the pinned version?"]

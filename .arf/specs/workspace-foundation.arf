@@ -1,0 +1,33 @@
+schema_version = 2
+status = "draft"
+what = "Create a reproducible Rust workspace and development checks."
+why = "Keep implementation boundaries clear and make local and CI verification consistent."
+how = "Create the seven requested crates with inward dependencies on protocol/core. Use Tokio, Serde, Clap, Tracing, rmcp and SQLx/SQLite where appropriate; resolve compatible versions and commit Cargo.lock. Add a Nix flake and lock, development shell, Makefile and CI."
+backup = "Keep the feature disabled until its contract tests pass; preserve persisted data and report unsupported behavior explicitly."
+
+[context]
+scope = [
+    "Workspace crates: bridge-core, bridge-protocol, bridge-store, bridge-mcp, bridge-cli, bridge-adapter-codex, bridge-testkit.",
+    "Make targets dev, test, fmt, fmt-check, lint and release; CI runs locked build, tests, formatting and clippy.",
+    "README documents setup and crate ownership; structured logs go to stderr with payload logging off.",
+]
+non_goals = ["TUI, service deployment, dynamic plugin loading, additional live adapters."]
+inputs = "A clean checkout and Rust/Nix toolchains. Missing external tools produce actionable errors rather than downloading credentials or changing user configuration."
+outputs = "Buildable workspace, pinned development environment, CI workflow and documented commands. No running network service is enabled by scaffolding."
+acceptance = [
+    "A clean environment can enter the Nix shell and run make test, make fmt-check, make lint and make release.",
+    "Core/protocol do not import Codex implementation types or MCP transport types.",
+    "Runtime state, credentials and generated artifacts are excluded from version control.",
+]
+tests = [
+    "Run the documented commands on Linux and record toolchain versions.",
+    "Inspect Cargo dependency edges and compare local checks with CI steps.",
+]
+evidence = [
+    "User brief: Agent Harness Bridge, plus clarified context handoff and service-neutral scope.",
+    "docs/feasibility.md; docs/adr/0001-service-neutral-bridge.md; docs/threat-model.md.",
+    "Baseline 2026-11-30: Osmosis contains research documents and an empty .arf/specs directory; no implementation or Git repository. No source revision exists.",
+    "ARF format inspected at ec5e158e50d449ae954e44db856ec0cf67a00f1a in /home/urho/dev/arf; its working tree was clean during inspection.",
+]
+risks = []
+open_questions = []

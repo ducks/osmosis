@@ -1,0 +1,46 @@
+schema_version = 2
+status = "draft"
+what = "Connect authorized Codex threads through the official app-server."
+why = "Execute handed-off work in the native Codex harness and preserve the same thread for follow-ups."
+how = "Manage a local stdio app-server subprocess, initialize its protocol, and map documented thread/turn operations into the core adapter. Pin and test a supported CLI/schema version. Filter discovery before returning metadata; include relevant source kinds and preserve native provider identity. Keep native policy and instructions intact."
+backup = "Keep the feature disabled until its contract tests pass; preserve persisted data and report unsupported behavior explicitly."
+
+[context]
+scope = [
+    "Discover/read/create/resume persisted threads; submit prompts, stream events, retrieve final response and request interruption.",
+    "Metadata-only discovery with explicit coverage and archive/source filters; no direct rollout or private database parsing.",
+    "Consume command/file/permission approvals and elicitations; route human decisions through authenticated local CLI requests bound to native request/session/turn.",
+    "Track file-change events and authorized before/after workspace baselines, including shell-generated files, without claiming pre-existing changes.",
+    "Preserve context provenance and keep mailbox/reference material at untrusted priority.",
+]
+non_goals = ["Terminal control, private endpoints, auth-cookie extraction, automatic attachment to every running client."]
+inputs = "Authorized workspace and session IDs, validated handoff, native executable and operator-owned configuration. Unknown protocol, unavailable login, busy session, unsupported approval or unsafe policy returns structured failure; no silent CLI fallback."
+outputs = "Native IDs persisted in mappings, bounded normalized events, final results and artifact candidates. Approval-required tasks wait visibly and never auto-approve on timeout or disconnect."
+acceptance = [
+    "A real new thread performs a harmless fixture task, then resumes after bridge restart with the identical native thread ID.",
+    "Native approval is presented to a person; denial prevents the requested action; replayed decisions cannot approve a later request.",
+    "Only matching turn completion finalizes a task; commentary deltas do not become final results.",
+    "No bypass flags or system/developer instruction replacement; incompatible model-provider changes are rejected.",
+    "An existing externally used session requires an explicit idle handoff; bridge does not claim control of a terminal process.",
+]
+tests = [
+    "Generate protocol schema from the selected CLI; test recorded JSON-RPC fixtures and incompatible responses.",
+    "Run real create/list/read/submit/resume/cancel/approval tests in a disposable allowed workspace.",
+    "Test disconnect during execution, pending approval, malformed events and subprocess exit with deterministic transcripts.",
+    "Compare baseline dirty files and shell-created artifacts with reported changes.",
+]
+evidence = [
+    "User brief: Agent Harness Bridge, plus clarified context handoff and service-neutral scope.",
+    "docs/feasibility.md; docs/adr/0001-service-neutral-bridge.md; docs/threat-model.md.",
+    "Baseline 2026-11-30: Osmosis contains research documents and an empty .arf/specs directory; no implementation or Git repository. No source revision exists.",
+    "ARF format inspected at ec5e158e50d449ae954e44db856ec0cf67a00f1a in /home/urho/dev/arf; its working tree was clean during inspection.",
+]
+risks = [
+    "Current runtime probe failed before initialization with read-only filesystem error; local schema generation alone does not prove execution.",
+    "Schema fields and enabled tools vary by CLI version/client configuration.",
+]
+open_questions = [
+    "Which writable native runtime environment will run the real adapter tests?",
+    "What supported sequence retains external context at tool-output priority alongside an explicitly authorized task without extra unintended execution?",
+    "Which native approval variants are present and required in the pinned CLI version?",
+]
