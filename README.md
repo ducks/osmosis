@@ -6,7 +6,7 @@ Discuss a project in ChatGPT, send a deliberate context handoff to a Codex threa
 
 ## Current status
 
-The first implementation increment provides a seven-crate Rust workspace, service-neutral protocol types, adapter contracts, deterministic fixtures, SQLite service/session mappings, and a design-time MCP schema catalog. It does **not** yet execute tasks or serve MCP. The Codex adapter reports its execution capabilities as unsupported until native authorization and approvals are integrated.
+The first implementation increment provides a seven-crate Rust workspace, service-neutral protocol types, adapter contracts, deterministic fixtures, SQLite service/session mappings, durable task lifecycle primitives, and a design-time MCP schema catalog. It does **not** yet execute tasks or serve MCP. The Codex adapter reports its execution capabilities as unsupported until native authorization and approvals are integrated.
 
 `bridge schema` exports the fourteen planned tools with `operational: false`. `bridge doctor` currently checks only the Codex executable version and reports overall readiness as false with exit code 1. Login, sandboxing, authentication, and connectivity are not verified by that probe.
 
@@ -38,7 +38,7 @@ nix --extra-experimental-features 'nix-command flakes' develop
 | --- | --- |
 | `bridge-protocol` | Typed IDs, context bundles, messages, task states, artifact metadata, request schemas and input bounds |
 | `bridge-core` | Harness-independent adapter boundary and authenticated actor context |
-| `bridge-store` | SQLite migrations and owner-scoped service/native-session mappings |
+| `bridge-store` | SQLite migrations, owner-scoped registrations, durable task receipts and recovery |
 | `bridge-mcp` | Planned typed MCP tool descriptors; no listener or handlers yet |
 | `bridge-cli` | Schema export and partial diagnostic command |
 | `bridge-adapter-codex` | Explicit unsupported capabilities and bounded executable version probe |
@@ -46,7 +46,7 @@ nix --extra-experimental-features 'nix-command flakes' develop
 
 The bridge will own routing, authorization and receipts. Native harnesses retain execution, tools, instructions and history. Capabilities describe support, not permission. Caller-supplied messages cannot supply an authenticated sender or authorize execution.
 
-SQLite currently stores registrations and native session mappings only. Its internal API requires a private, operator-authorized parent directory and is not exposed through MCP. Task queues, idempotency, recovery, mailbox persistence, artifact snapshots, workspace grants and OAuth are upcoming work. Do not deploy this development CLI as a bridge server.
+SQLite stores registrations, native session mappings, task submissions/results, cancellation intent and task audit events. Atomic idempotent submission, bounded dispatch claims, per-session reservations and restart reconciliation are implemented as internal worker primitives. No worker calls a native adapter yet. The store requires a private, operator-authorized parent directory and upstream execution grants; it is not exposed through MCP. Mailbox persistence, artifact snapshots, workspace grants and OAuth are upcoming work. Do not deploy this development CLI as a bridge server.
 
 ## Plans and research
 

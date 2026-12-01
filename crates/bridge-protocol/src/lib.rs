@@ -270,6 +270,10 @@ pub enum ErrorCode {
     IncompatibleProtocol,
     DeadlineExceeded,
     IdempotencyConflict,
+    QueueFull,
+    InvalidTransition,
+    StaleDispatch,
+    Cancelled,
     OutcomeUnknown,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, thiserror::Error)]

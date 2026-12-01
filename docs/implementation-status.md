@@ -28,12 +28,28 @@ Thirteen integration/contract tests passed. This is development evidence, not th
 
 The Nix lock uses the existing pinned nixpkgs revision `6510408d147d8c5e6d76043e899e9251756f6a75` from the local `nixos-mcp` development repository. An offline shell attempt began building uncached dependencies and was stopped. A subsequent evaluation attempt was blocked by permission to connect to the Nix daemon socket. Full Nix shell startup remains unverified in this environment.
 
+## Durable task increment
+
+Implemented after the foundation commit:
+
+- Atomic task receipt and audit insertion with an idempotency key scoped to principal and operation. Canonical request hashing rejects reuse with changed content; retries preserve the original deadline and receipt.
+- SQLite-enforced session reservation plus transactional queue/concurrency limits. Default limits are 100 queued tasks, two active dispatches and one unresolved task per session.
+- Durable dispatch claims and opaque worker tokens. Native acknowledgements record the turn ID; completion must match that ID and the current worker token.
+- Approval-wait tracking, cancellation intent and deadlines that include queue/approval time. Unstarted expired work becomes timed out. Active work remains unresolved until native termination evidence arrives; requesting cancellation does not manufacture that evidence.
+- Explicit startup recovery fences old worker tokens and marks in-flight work for reconciliation. It never requeues an uncertain prompt. Terminal results can be reconciled against an already recorded native turn ID; missing turn identity stays unresolved.
+- Owner-scoped task/result inspection and bounded task audit pagination. Audit fields contain fixed event names, resource identities, state and timestamps, not submitted prompts or native output.
+- Migration upgrade/rollback and controlled-clock tests, including concurrent submissions/claims, cancellation/completion races and crashes simulated at persistence boundaries.
+
+All 25 tests, formatting, strict Clippy and the release build passed for this increment. The tests use native-event fixtures and database reopen operations, not a real executing Codex process. The queue APIs are persistence primitives, not a running scheduler. The trusted local runtime must acquire exclusive ownership before startup recovery and use one consistent limits configuration. Ownership checks in the store do not replace the pending workspace/execution authorization layer.
+
+Recovery cannot correlate an unacknowledged native turn by guessing from prompt text or timestamps. That case stays reserved pending a future explicit operator-resolution flow. Known native turn results can be recorded through the trusted reconciliation API; this is not an agent-accessible approval or execution tool.
+
 ## Next implementation work
 
-1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints. The current types and fixtures alone do not enforce workspace authorization.
-2. Add durable task receipts, idempotency, audit records and crash recovery to the store/core. Only registration/session tables exist now.
-3. Implement workspace grants, safe artifact snapshots, native policy verification and human approval handling before enabling Codex execution.
-4. Add the native app-server protocol client and real disposable-workspace checks; then mailbox credentials, authenticated MCP handlers and ChatGPT connectivity.
+1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.
+2. Implement workspace grants, safe artifact snapshots, native policy verification and human approval handling before enabling Codex execution.
+3. Connect a bounded worker to the durable queue and the native app-server client, including exclusive runtime ownership, interruption and live reconciliation checks.
+4. Add mailbox persistence/credentials, authenticated MCP handlers and ChatGPT connectivity.
 5. Complete CLI administration and the real end-to-end acceptance run described in ARF.
 
-The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is no listener, task runner, mailbox persistence, artifact file reader, OAuth implementation or native turn execution in this increment.
+The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is no listener, native-executing task worker, mailbox persistence, artifact file reader, OAuth implementation or native turn execution in these increments.

@@ -191,8 +191,11 @@ dependencies = [
 name = "bridge-store"
 version = "0.1.0"
 dependencies = [
+ "bridge-core",
  "bridge-protocol",
+ "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "tempfile",
  "thiserror",

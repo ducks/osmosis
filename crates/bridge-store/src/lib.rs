@@ -1,4 +1,6 @@
 //! Internal persistence; callers still need workspace grants before importing native sessions.
+pub mod tasks;
+
 use bridge_protocol::*;
 use sqlx::{
     Row, SqlitePool,
@@ -16,6 +18,8 @@ pub enum StoreError {
     Encoding(#[from] serde_json::Error),
     #[error("Resource is not accessible")]
     Denied,
+    #[error(transparent)]
+    Task(#[from] BridgeError),
 }
 pub struct Store {
     pool: SqlitePool,
@@ -26,7 +30,8 @@ impl Store {
         let options = SqliteConnectOptions::new()
             .filename(path)
             .create_if_missing(true)
-            .foreign_keys(true);
+            .foreign_keys(true)
+            .busy_timeout(std::time::Duration::from_secs(5));
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect_with(options)

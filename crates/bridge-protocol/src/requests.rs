@@ -135,3 +135,48 @@ impl GetArtifact {
         Ok(())
     }
 }
+
+/// Operation is part of the idempotency scope; resume retains explicit task lineage.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "operation",
+    content = "request",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum TaskSubmission {
+    Delegate(DelegateTask),
+    Resume(ResumeSession),
+}
+impl TaskSubmission {
+    pub fn validate(&self) -> Result<(), BridgeError> {
+        match self {
+            Self::Delegate(r) => r.validate(),
+            Self::Resume(r) => r.validate(),
+        }
+    }
+    pub fn session_id(&self) -> SessionId {
+        match self {
+            Self::Delegate(r) => r.session_id,
+            Self::Resume(r) => r.session_id,
+        }
+    }
+    pub fn idempotency_key(&self) -> &str {
+        match self {
+            Self::Delegate(r) => &r.idempotency_key,
+            Self::Resume(r) => &r.idempotency_key,
+        }
+    }
+    pub fn operation(&self) -> &'static str {
+        match self {
+            Self::Delegate(_) => "delegate",
+            Self::Resume(_) => "resume",
+        }
+    }
+    pub fn timeout_seconds(&self) -> u32 {
+        match self {
+            Self::Delegate(r) => r.timeout_seconds,
+            Self::Resume(r) => r.timeout_seconds,
+        }
+    }
+}

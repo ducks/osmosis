@@ -1,4 +1,6 @@
 //! Harness-independent adapter boundary. This crate never launches a process.
+pub mod task;
+
 use async_trait::async_trait;
 use bridge_protocol::{requests::*, *};
 use tokio::sync::mpsc;
