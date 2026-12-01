@@ -1,0 +1,24 @@
+[package]
+name = "bridge-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bridge-protocol.workspace = true
+bridge-core.workspace = true
+bridge-mcp.workspace = true
+bridge-adapter-codex.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[[bin]]
+name = "bridge"
+path = "src/main.rs"
