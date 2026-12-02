@@ -1,5 +1,8 @@
+mod common;
+use bridge_core::workspace::{Permission, WorkspaceRoot};
 use bridge_protocol::*;
 use bridge_store::{Store, StoreError};
+use common::private_temp;
 
 fn service(owner: PrincipalId) -> Service {
     Service {
@@ -12,7 +15,7 @@ fn service(owner: PrincipalId) -> Service {
 }
 #[tokio::test]
 async fn registry_and_native_mapping_survive_reopen_without_cross_owner_access() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let path = temp.path().join("state.sqlite");
     let owner = PrincipalId::new();
     let other = PrincipalId::new();
@@ -29,6 +32,17 @@ async fn registry_and_native_mapping_survive_reopen_without_cross_owner_access()
         Err(StoreError::Denied)
     ));
     store.register(owner, &service).await.unwrap();
+    let root = WorkspaceRoot::open(temp.path()).unwrap();
+    store
+        .configure_workspace(owner, session.workspace_id, &root, 0)
+        .await
+        .unwrap();
+    for permission in [Permission::Read, Permission::Execute] {
+        store
+            .set_workspace_grant(owner, session.workspace_id, service.id, permission, true, 0)
+            .await
+            .unwrap();
+    }
     assert!(matches!(
         store.map_session(other, &session, "native-thread").await,
         Err(StoreError::Denied)
@@ -68,7 +82,7 @@ async fn registry_and_native_mapping_survive_reopen_without_cross_owner_access()
 }
 #[tokio::test]
 async fn conflicting_native_mapping_and_unknown_service_are_rejected() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let store = Store::open(&temp.path().join("state.sqlite"))
         .await
         .unwrap();
@@ -85,6 +99,17 @@ async fn conflicting_native_mapping_and_unknown_service_are_rejected() {
         Err(StoreError::Denied)
     ));
     store.register(owner, &service).await.unwrap();
+    let root = WorkspaceRoot::open(temp.path()).unwrap();
+    store
+        .configure_workspace(owner, session.workspace_id, &root, 0)
+        .await
+        .unwrap();
+    for permission in [Permission::Read, Permission::Execute] {
+        store
+            .set_workspace_grant(owner, session.workspace_id, service.id, permission, true, 0)
+            .await
+            .unwrap();
+    }
     store.map_session(owner, &session, "native").await.unwrap();
     session.id = SessionId::new();
     assert!(store.map_session(owner, &session, "native").await.is_err());

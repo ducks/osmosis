@@ -1,8 +1,9 @@
 //! Durable worker primitives. Only trusted local runtime code may use these APIs.
 //! Enqueue requires upstream execution/workspace authorization; ownership here is
 //! defense in depth, not a substitute for grants. No method invokes an adapter.
-use crate::{Store, StoreError};
+use crate::{Store, StoreError, permissions::authorize_session};
 use bridge_core::task::permits;
+use bridge_core::workspace::Permission;
 use bridge_protocol::{requests::TaskSubmission, *};
 use sha2::{Digest, Sha256};
 use sqlx::{Row, Sqlite, Transaction, sqlite::SqliteRow};
@@ -253,6 +254,22 @@ impl Store {
         .fetch_optional(&mut *tx)
         .await?;
         let service_id = service_id.ok_or(StoreError::Denied)?;
+        authorize_session(&mut tx, owner, submission.session_id(), Permission::Execute).await?;
+        let artifacts = match submission {
+            TaskSubmission::Delegate(r) => &r.context.artifacts,
+            TaskSubmission::Resume(r) => &r.context.artifacts,
+        };
+        for artifact in artifacts {
+            let session: Option<String> = sqlx::query_scalar("SELECT t.session_id FROM artifacts a JOIN tasks t ON t.id=a.task_id WHERE a.id=? AND a.owner=?")
+                .bind(artifact.to_string()).bind(owner.to_string()).fetch_optional(&mut *tx).await?;
+            authorize_session(
+                &mut tx,
+                owner,
+                decode(session.ok_or(StoreError::Denied)?)?,
+                Permission::Artifact,
+            )
+            .await?;
+        }
         let existing = sqlx::query(
             "SELECT * FROM tasks WHERE owner = ? AND operation = ? AND idempotency_key = ?",
         )
@@ -311,7 +328,7 @@ impl Store {
         Ok(task.receipt)
     }
     pub async fn task(&self, owner: PrincipalId, id: TaskId) -> Result<Option<TaskRecord>> {
-        sqlx::query("SELECT * FROM tasks WHERE id = ? AND owner = ?")
+        sqlx::query("SELECT t.* FROM tasks t JOIN session_mappings s ON s.id=t.session_id WHERE t.id = ? AND t.owner = ? AND EXISTS (SELECT 1 FROM workspace_grants g WHERE g.owner=t.owner AND g.service_id=t.service_id AND g.workspace_id=s.workspace_id AND g.permission='read')")
             .bind(id.to_string())
             .bind(owner.to_string())
             .fetch_optional(&self.pool)
@@ -326,6 +343,7 @@ impl Store {
         timestamp(now)?;
         limits.validate()?;
         self.expire_tasks(now).await?;
+        self.reject_revoked_queued(now).await?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let active: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE state IN ('dispatching','running','waiting_for_approval','reconciling','outcome_unknown')").fetch_one(&mut *tx).await?;
         if active >= i64::from(limits.executing) {
@@ -338,6 +356,13 @@ impl Store {
             return Ok(None);
         };
         let mut task = record(&row)?;
+        authorize_session(
+            &mut tx,
+            task.owner,
+            task.receipt.session_id,
+            Permission::Execute,
+        )
+        .await?;
         transition(task.receipt.state, TaskState::Dispatching)?;
         let token = DispatchToken(TaskId::new().to_string());
         sqlx::query("UPDATE tasks SET state = 'dispatching', dispatch_token = ? WHERE id = ?")
@@ -659,6 +684,39 @@ impl Store {
         tx.commit().await?;
         Ok(rows.len() as u64)
     }
+    async fn reject_revoked_queued(&self, now: i64) -> Result<()> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let rows = sqlx::query("SELECT t.* FROM tasks t JOIN session_mappings s ON s.id=t.session_id WHERE t.state='queued' AND NOT EXISTS (SELECT 1 FROM workspace_grants g WHERE g.owner=t.owner AND g.workspace_id=s.workspace_id AND g.service_id=t.service_id AND g.permission='execute')").fetch_all(&mut *tx).await?;
+        for row in &rows {
+            let task = record(row)?;
+            transition(task.receipt.state, TaskState::Failed)?;
+            let result = TaskResult::Error {
+                receipt: TaskReceipt {
+                    state: TaskState::Failed,
+                    ..task.receipt.clone()
+                },
+                error: BridgeError::new(
+                    ErrorCode::PermissionDenied,
+                    "Execution grant is unavailable",
+                ),
+            };
+            sqlx::query("UPDATE tasks SET state='failed',result_json=? WHERE id=?")
+                .bind(serde_json::to_string(&result)?)
+                .bind(task.receipt.task_id.to_string())
+                .execute(&mut *tx)
+                .await?;
+            audit(
+                &mut tx,
+                &task,
+                "dispatch_authorization_denied",
+                TaskState::Failed,
+                now,
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
     /// Read-only bounded audit pagination; no prompt, credential or native output data.
     pub async fn task_audit(
         &self,
@@ -670,7 +728,7 @@ impl Store {
         if after < 0 || limit == 0 || limit > MAX_PAGE_SIZE {
             return Err(BridgeError::invalid("Invalid audit pagination").into());
         }
-        let rows = sqlx::query("SELECT sequence, action, state, timestamp_ms FROM audit_events WHERE owner = ? AND task_id = ? AND sequence > ? ORDER BY sequence LIMIT ?")
+        let rows = sqlx::query("SELECT sequence, action, state, timestamp_ms FROM audit_events WHERE owner = ? AND task_id = ? AND sequence > ? AND EXISTS (SELECT 1 FROM tasks t JOIN session_mappings s ON s.id=t.session_id JOIN workspace_grants g ON g.owner=t.owner AND g.service_id=t.service_id AND g.workspace_id=s.workspace_id WHERE t.id=audit_events.task_id AND g.permission='read') ORDER BY sequence LIMIT ?")
             .bind(owner.to_string()).bind(id.to_string()).bind(after).bind(limit).fetch_all(&self.pool).await?;
         rows.iter()
             .map(|r| {

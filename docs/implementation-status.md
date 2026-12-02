@@ -44,12 +44,22 @@ All 25 tests, formatting, strict Clippy and the release build passed for this in
 
 Recovery cannot correlate an unacknowledged native turn by guessing from prompt text or timestamps. That case stays reserved pending a future explicit operator-resolution flow. Known native turn results can be recorded through the trusted reconciliation API; this is not an agent-accessible approval or execution tool.
 
+## Workspace authorization and artifact increment
+
+- Explicit persisted owner/service/workspace grants separate read, execute, message and artifact operations. Registration grants nothing; old sessions do not acquire grants through migration.
+- Session mapping, submission, dispatch and artifact references check authorization. Task/session reads respect read revocation. Active execution revocation records cancellation intent; it does not claim the native process has stopped.
+- Linux artifact source reads are anchored to directory descriptors with `openat2`. Traversal, symlinks, mount crossing, hard links, nonregular files, changed roots and oversized sources are rejected. Other platforms have no unsafe fallback.
+- Artifact bytes and metadata are stored atomically in SQLite, with 10 MiB/file and 100 MiB/task limits, bounded ID-based retrieval, integrity checks and audit events. Source modifications and bridge restarts do not alter snapshots.
+- Unix state directories must be private; database symlinks and hard links are rejected before opening. Operator-owned configuration and filesystem ancestors remain trusted.
+
+All 36 tests, formatting, strict Clippy and the release build passed for this increment. See ADR 0002 for the storage decision. Native sandbox isolation remains unverified, and no permission grant enables the currently unsupported Codex execution adapter. Message grants are defined but mailbox persistence/operations are still pending.
+
 ## Next implementation work
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.
-2. Implement workspace grants, safe artifact snapshots, native policy verification and human approval handling before enabling Codex execution.
+2. Implement native policy verification and human approval handling before enabling Codex execution.
 3. Connect a bounded worker to the durable queue and the native app-server client, including exclusive runtime ownership, interruption and live reconciliation checks.
 4. Add mailbox persistence/credentials, authenticated MCP handlers and ChatGPT connectivity.
 5. Complete CLI administration and the real end-to-end acceptance run described in ARF.
 
-The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is no listener, native-executing task worker, mailbox persistence, artifact file reader, OAuth implementation or native turn execution in these increments.
+The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is no listener, native-executing task worker, mailbox persistence, OAuth implementation or native turn execution in these increments.

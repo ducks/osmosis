@@ -1,5 +1,6 @@
 //! Harness-independent adapter boundary. This crate never launches a process.
 pub mod task;
+pub mod workspace;
 
 use async_trait::async_trait;
 use bridge_protocol::{requests::*, *};

@@ -5,7 +5,7 @@ pub fn permits(from: TaskState, to: TaskState) -> bool {
     use TaskState::*;
     matches!(
         (from, to),
-        (Queued, Dispatching | Cancelled | TimedOut)
+        (Queued, Dispatching | Cancelled | TimedOut | Failed)
             | (Dispatching, Running | Reconciling | OutcomeUnknown)
             | (
                 Running,

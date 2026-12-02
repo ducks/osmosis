@@ -1,5 +1,8 @@
+mod common;
+use bridge_core::workspace::{Permission, WorkspaceRoot};
 use bridge_protocol::{requests::*, *};
 use bridge_store::{Store, StoreError, tasks::*};
+use common::private_temp;
 use sqlx::{
     Connection, Row,
     sqlite::{SqliteConnectOptions, SqliteConnection},
@@ -41,6 +44,18 @@ async fn session(store: &Store, owner: PrincipalId) -> SessionId {
         workspace_id: WorkspaceId::new(),
         active_task: None,
     };
+    let workspace_dir = private_temp();
+    let root = WorkspaceRoot::open(workspace_dir.path()).unwrap();
+    store
+        .configure_workspace(owner, session.workspace_id, &root, 0)
+        .await
+        .unwrap();
+    for permission in [Permission::Read, Permission::Execute] {
+        store
+            .set_workspace_grant(owner, session.workspace_id, service.id, permission, true, 0)
+            .await
+            .unwrap();
+    }
     store
         .map_session(owner, &session, "native-session")
         .await
@@ -64,7 +79,7 @@ fn success() -> Completion {
 
 #[tokio::test]
 async fn concurrent_idempotent_submission_is_atomic_across_connections() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let path = temp.path().join("state.sqlite");
     let first = Store::open(&path).await.unwrap();
     let second = Store::open(&path).await.unwrap();
@@ -120,7 +135,7 @@ async fn concurrent_idempotent_submission_is_atomic_across_connections() {
 }
 #[tokio::test]
 async fn ownership_and_session_reservation_apply_to_every_mutation() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let store = Store::open(&temp.path().join("state.sqlite"))
         .await
         .unwrap();
@@ -174,7 +189,7 @@ async fn ownership_and_session_reservation_apply_to_every_mutation() {
 }
 #[tokio::test]
 async fn global_capacity_queue_limits_and_claim_races_are_enforced() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let path = temp.path().join("state.sqlite");
     let a = Store::open(&path).await.unwrap();
     let b = Store::open(&path).await.unwrap();
@@ -214,7 +229,7 @@ async fn global_capacity_queue_limits_and_claim_races_are_enforced() {
 }
 #[tokio::test]
 async fn restart_retains_results_and_fences_ambiguous_dispatch_without_replay() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let path = temp.path().join("state.sqlite");
     let store = Store::open(&path).await.unwrap();
     let owner = PrincipalId::new();
@@ -287,7 +302,7 @@ async fn restart_retains_results_and_fences_ambiguous_dispatch_without_replay() 
 }
 #[tokio::test]
 async fn terminal_evidence_is_turn_bound_durable_and_followups_preserve_lineage() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let path = temp.path().join("state.sqlite");
     let store = Store::open(&path).await.unwrap();
     let owner = PrincipalId::new();
@@ -416,7 +431,7 @@ async fn terminal_evidence_is_turn_bound_durable_and_followups_preserve_lineage(
 }
 #[tokio::test]
 async fn deadlines_include_queue_and_approval_wait_without_false_termination() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let store = Store::open(&temp.path().join("state.sqlite"))
         .await
         .unwrap();
@@ -511,7 +526,7 @@ async fn deadlines_include_queue_and_approval_wait_without_false_termination() {
 }
 #[tokio::test]
 async fn cancellation_during_dispatch_is_intent_and_completion_wins_with_evidence() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let path = temp.path().join("state.sqlite");
     let a = Store::open(&path).await.unwrap();
     let b = Store::open(&path).await.unwrap();
@@ -606,7 +621,7 @@ async fn cancellation_during_dispatch_is_intent_and_completion_wins_with_evidenc
 }
 #[tokio::test]
 async fn unfinished_native_completion_is_reconciled_not_replayed() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let path = temp.path().join("state.sqlite");
     let store = Store::open(&path).await.unwrap();
     let owner = PrincipalId::new();
@@ -659,7 +674,7 @@ async fn unfinished_native_completion_is_reconciled_not_replayed() {
 }
 #[tokio::test]
 async fn queued_work_survives_restart_before_dispatch() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let path = temp.path().join("state.sqlite");
     let store = Store::open(&path).await.unwrap();
     let owner = PrincipalId::new();
@@ -686,7 +701,7 @@ async fn queued_work_survives_restart_before_dispatch() {
 }
 #[tokio::test]
 async fn migrations_upgrade_registry_and_rollback_a_failed_migration() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let path = temp.path().join("state.sqlite");
     let old = temp.path().join("old");
     std::fs::create_dir(&old).unwrap();
@@ -720,8 +735,13 @@ async fn migrations_upgrade_registry_and_rollback_a_failed_migration() {
     )
     .unwrap();
     std::fs::write(
-        old.join("0003_failure.sql"),
+        old.join("0004_failure.sql"),
         "CREATE TABLE must_rollback(id TEXT); INSERT INTO missing_table VALUES (1);",
+    )
+    .unwrap();
+    std::fs::write(
+        old.join("0003_permissions_artifacts.sql"),
+        include_str!("../migrations/0003_permissions_artifacts.sql"),
     )
     .unwrap();
     let mut conn = SqliteConnection::connect_with(&options).await.unwrap();
@@ -758,7 +778,7 @@ async fn migrations_upgrade_registry_and_rollback_a_failed_migration() {
 
 #[tokio::test]
 async fn reconciliation_requires_recorded_native_identity_and_releases_capacity_only_on_evidence() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = private_temp();
     let store = Store::open(&temp.path().join("state.sqlite"))
         .await
         .unwrap();
