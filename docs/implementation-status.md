@@ -54,6 +54,19 @@ Recovery cannot correlate an unacknowledged native turn by guessing from prompt 
 
 All 36 tests, formatting, strict Clippy and the release build passed for this increment. See ADR 0002 for the storage decision. Native sandbox isolation remains unverified, and no permission grant enables the currently unsupported Codex execution adapter. Message grants are defined but mailbox persistence/operations are still pending.
 
+## Read-only Codex client increment
+
+- A bounded stdio app-server client implements initialization, scoped thread discovery, metadata inspection without turns, and reduced policy diagnostics. No public raw RPC or turn-start API is exposed.
+- Exact CLI version gating currently permits `codex-cli 0.173.0`. Schema inspection began against 0.169.1; the local CLI updated during development, and the gate rejected it until its generated schema was reviewed.
+- Thread listing uses the explicit workspace, current account, indexed metadata only, and CLI/VS Code/exec/app-server source filters. Results from other workspaces are rejected; native history, previews and raw config are not returned.
+- One MiB frames, bounded notifications and request deadlines constrain the connection. Timeout, transport failure and dropped requests invalidate it; uncertain requests are never replayed.
+- Unexpected native requests during inspection receive cancellation/denial or an unsupported-method error. Approval codecs preserve the native request and distinguish numeric/string IDs, but only encode offered one-off accept/decline/cancel choices. These codecs are not a permission grant, durable approval queue or human interface.
+- `bridge doctor --native --workspace PATH` opts into read-only native diagnostics. It never changes approval policy or declares execution readiness.
+
+All 45 tests, formatting, strict Clippy and the release build passed for this increment. Eight new native contract tests use synthetic duplex peers built from the inspected protocol; they are not captured real execution traces. A ninth test checks the explicit-workspace CLI requirement.
+
+The actual 0.173.0 app-server probe failed before initialization with a disconnected/startup error. Stderr is withheld to avoid exposing credentials or configuration. The earlier Phase 0 startup reported a read-only Codex state directory; this attempt does not independently establish the same cause. Native runtime compatibility and the real end-to-end workflow remain unverified. See [protocol validation](research/2026-12-02-native-client.md).
+
 ## Next implementation work
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.

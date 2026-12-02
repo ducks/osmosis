@@ -22,3 +22,13 @@ fn schema_export_cannot_be_confused_with_live_tool_availability() {
     assert_eq!(value["operational"], false);
     assert_eq!(value["tools"].as_array().unwrap().len(), 14);
 }
+
+#[test]
+fn native_probe_requires_an_explicit_workspace() {
+    let output = Command::new(env!("CARGO_BIN_EXE_bridge"))
+        .args(["doctor", "--native"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--workspace"));
+}

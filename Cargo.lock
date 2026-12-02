@@ -139,6 +139,9 @@ dependencies = [
  "async-trait",
  "bridge-core",
  "bridge-protocol",
+ "serde",
+ "serde_json",
+ "tempfile",
  "tokio",
 ]
 

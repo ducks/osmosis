@@ -308,3 +308,19 @@ pub fn validate_size(value: &impl Serialize, max: usize) -> Result<(), BridgeErr
     }
     Ok(())
 }
+
+/// One-time choices only: no persistent or session-wide permission grant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalDecision {
+    AcceptOnce,
+    Decline,
+    Cancel,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalKind {
+    Command,
+    FileChange,
+    HumanCheckpoint,
+}

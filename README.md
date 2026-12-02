@@ -8,7 +8,7 @@ Discuss a project in ChatGPT, send a deliberate context handoff to a Codex threa
 
 The first implementation increment provides a seven-crate Rust workspace, service-neutral protocol types, adapter contracts, deterministic fixtures, SQLite service/session mappings, durable task lifecycle primitives, explicit workspace grants, immutable artifact snapshots, and a design-time MCP schema catalog. It does **not** yet execute tasks or serve MCP. The Codex adapter reports its execution capabilities as unsupported until native authorization and approvals are integrated.
 
-`bridge schema` exports the fourteen planned tools with `operational: false`. `bridge doctor` currently checks only the Codex executable version and reports overall readiness as false with exit code 1. Login, sandboxing, authentication, and connectivity are not verified by that probe.
+`bridge schema` exports the fourteen planned tools with `operational: false`. `bridge doctor` checks the Codex executable version. Add `--native --workspace PATH` to opt into an app-server handshake, policy assessment and a scoped thread-list probe. The read-only client is pinned to Codex 0.173.0; other versions fail closed. Overall readiness remains false (exit code 1). Neither probe submits prompts or establishes execution readiness.
 
 ## Development
 
@@ -41,7 +41,7 @@ nix --extra-experimental-features 'nix-command flakes' develop
 | `bridge-store` | SQLite migrations, grants, durable task receipts/recovery, and artifact snapshots |
 | `bridge-mcp` | Planned typed MCP tool descriptors; no listener or handlers yet |
 | `bridge-cli` | Schema export and partial diagnostic command |
-| `bridge-adapter-codex` | Explicit unsupported capabilities and bounded executable version probe |
+| `bridge-adapter-codex` | Version-pinned read-only app-server client, approval codecs and diagnostic policy assessment |
 | `bridge-testkit` | Deterministic session discovery and non-agent service fixtures |
 
 The bridge will own routing, authorization and receipts. Native harnesses retain execution, tools, instructions and history. Capabilities describe support, not permission. Caller-supplied messages cannot supply an authenticated sender or authorize execution.

@@ -1,0 +1,20 @@
+{
+  "codex_version": "codex-cli 0.173.0",
+  "command": "codex app-server generate-json-schema --experimental --out SCHEMA_DIR",
+  "files": {
+    "v1/InitializeParams.json": "c608ff6bdd94e661423dca9b44cd1dcea7eac610f74e1310284c61eab64280bc",
+    "v1/InitializeResponse.json": "62ad689c2cb6379913c1d72749cfd8de5089d35760214123518eb92eef11acc9",
+    "v2/ThreadListParams.json": "d6208d0b4c584972710ef8e58e7fb2a5433380c6dd2a72321eec3430941083d0",
+    "v2/ThreadListResponse.json": "bdee51ac4d05c58eca48809c66e268148e55fc2a4a189695a1dbcf82f6480fc9",
+    "v2/ThreadReadParams.json": "dfe040c6ac71d30795b8be3f3ff232e66f362a37f883b491e5d1ea367f470db4",
+    "v2/ThreadReadResponse.json": "740e6ee95c3c6004c2f69f0a040c3a7f6deea731dcad5db8877cbb67ba1d2802",
+    "v2/ConfigReadParams.json": "257c54a423b47c1d209ff1076765a1564d82322fd5161670fd489a2874de1bac",
+    "v2/ConfigReadResponse.json": "7b997fe1bda24c616ea2e377e65fbdc9faffea1f55316732d0feee6391c503e7",
+    "CommandExecutionRequestApprovalParams.json": "799abbf1875b3e774d6da16f277032025a03d6717cba0e67fdd89446666d0610",
+    "CommandExecutionRequestApprovalResponse.json": "6d0767113e22f311381809b6b236b0dde2b99b01992879c26bf7b1ea0e003cb7",
+    "FileChangeRequestApprovalParams.json": "13848b26814c286ad6425a20d01c1691c86790e1f9e2529399677a8a22fe0d18",
+    "FileChangeRequestApprovalResponse.json": "b95b03ee6be674e25cee2e863cc135a28620e1070addd2f34685aadee27cde08",
+    "PermissionsRequestApprovalResponse.json": "23f3f24e9dbf35db3e0b85703f0d934da5a1cff3cbb611fba8bcd41f3b4a04b0",
+    "McpServerElicitationRequestResponse.json": "792a012fdfe53ac211575a6c37ffbd492be848d15cb313d1bb4b534ade1f54ac"
+  }
+}
