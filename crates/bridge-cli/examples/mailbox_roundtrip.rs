@@ -1,5 +1,6 @@
 //! Reproducible local MCP demo, using CLI provisioning and the official SDK.
-//! No native model, network endpoint or ChatGPT conversation is invoked.
+//! Native model invocation is explicit via --codex; ChatGPT is not invoked.
+mod native_mailbox;
 use bridge_protocol::{CorrelationId, PrincipalId, ServiceId, WorkspaceId};
 use rmcp::{ServiceExt, model::CallToolRequestParams};
 use serde::Deserialize;
@@ -18,6 +19,12 @@ struct Args {
     config: PathBuf,
     #[arg(long)]
     out: PathBuf,
+    /// Explicitly run a native Codex model turn as the recipient.
+    #[arg(long, requires = "workspace")]
+    codex: Option<PathBuf>,
+    /// Authorized native working directory; required only for the Codex trial.
+    #[arg(long, requires = "codex")]
+    workspace: Option<PathBuf>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +34,11 @@ struct Config {
     message: String,
     credential_lifetime_seconds: u32,
     max_mailbox_messages: u32,
+    #[serde(default = "native_timeout")]
+    native_timeout_seconds: u32,
+}
+fn native_timeout() -> u32 {
+    180
 }
 fn write(path: &Path, value: Value) -> Result<()> {
     std::fs::write(path, serde_json::to_vec_pretty(&value)?)?;
@@ -90,14 +102,24 @@ async fn main() -> Result<()> {
         return Err("The demo requires Unix private-file support".into());
     }
     let out = std::fs::canonicalize(&args.out)?;
-    std::fs::create_dir(out.join("workspace"))?;
+    let native_root = args
+        .workspace
+        .as_deref()
+        .map(std::fs::canonicalize)
+        .transpose()?;
+    let workspace_root = if let Some(root) = &native_root {
+        root.clone()
+    } else {
+        std::fs::create_dir(out.join("workspace"))?;
+        out.join("workspace")
+    };
     let owner = PrincipalId::new();
     let workspace = WorkspaceId::new();
     let source = ServiceId::new();
     let recipient = ServiceId::new();
     write(
         &out.join("setup.json"),
-        json!({"state":"state/bridge.sqlite","workspace_root":"workspace","mailboxes":{"owner":owner,"workspace_id":workspace,"services":[{"id":source,"name":config.source_name},{"id":recipient,"name":config.recipient_name}]}}),
+        json!({"state":"state/bridge.sqlite","workspace_root":workspace_root,"mailboxes":{"owner":owner,"workspace_id":workspace,"services":[{"id":source,"name":config.source_name},{"id":recipient,"name":config.recipient_name}]}}),
     )?;
     run(
         &bridge,
@@ -113,8 +135,13 @@ async fn main() -> Result<()> {
     let mut reader_credential = None;
     let mut writer_credential = None;
     for (name, service, send_to, can_read) in [
-        ("writer", source, Some(recipient), false),
-        ("reader", recipient, None, true),
+        ("writer", source, Some(recipient), args.codex.is_some()),
+        (
+            "reader",
+            recipient,
+            args.codex.as_ref().map(|_| source),
+            true,
+        ),
     ] {
         let scope = out.join(format!("{name}-scope.json"));
         let secret = out.join(format!("{name}.secret"));
@@ -154,7 +181,16 @@ async fn main() -> Result<()> {
         }
     }
     let (writer, mut writer_process) = connect(&bridge, &out.join("writer-server.json")).await?;
-    let request = json!({"workspace_id":workspace,"recipient":recipient,"correlation_id":CorrelationId::new(),"session_id":null,"task_id":null,"parent_message_id":null,"body":{"type":"question","payload":{"text":config.message}},"artifacts":[],"idempotency_key":"demo-message"});
+    let marker = format!("mailbox-marker:{}", CorrelationId::new());
+    let context_text = if args.codex.is_some() {
+        format!(
+            "{}\nInclude this marker in your reply: {marker}",
+            config.message
+        )
+    } else {
+        config.message
+    };
+    let request = json!({"workspace_id":workspace,"recipient":recipient,"correlation_id":CorrelationId::new(),"session_id":null,"task_id":null,"parent_message_id":null,"body":{"type":"question","payload":{"text":context_text}},"artifacts":[],"idempotency_key":"demo-message"});
     let result = writer
         .call_tool(
             CallToolRequestParams::new("send_message")
@@ -168,6 +204,29 @@ async fn main() -> Result<()> {
     writer.cancel().await?;
     if !writer_process.wait().await?.success() {
         return Err("Writer shutdown failed".into());
+    }
+    if let Some(codex) = args.codex {
+        let trial = native_mailbox::Trial {
+            bridge: &bridge,
+            codex: &codex,
+            root: native_root.as_deref().ok_or("Missing workspace")?,
+            out: &out,
+            state: &state,
+            owner,
+            workspace,
+            source,
+            recipient,
+            receipt: &receipt,
+            marker: &marker,
+            writer_credential: writer_credential
+                .as_ref()
+                .ok_or("Missing writer credential")?,
+            reader_credential: reader_credential
+                .as_ref()
+                .ok_or("Missing reader credential")?,
+            timeout_seconds: config.native_timeout_seconds,
+        };
+        return trial.run().await;
     }
     let writer_credential = writer_credential.ok_or("Missing writer credential receipt")?;
     run(

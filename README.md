@@ -110,6 +110,20 @@ Choose an output directory that does not already exist. The example provisions t
 
 See [the local MCP decision](docs/adr/0004-local-mailbox-mcp.md) for authentication boundaries, limits and remaining work.
 
+To explicitly try the native Codex recipient using its normal configuration and approval policy:
+
+```sh
+cargo run -p bridge-cli --example mailbox_roundtrip --locked -- \
+  --bridge target/debug/bridge --config examples/native-codex-mailbox-demo.json \
+  --out /tmp/osmosis-native-mailbox-demo --codex codex \
+  --workspace /absolute/path/to/your/project
+```
+
+This invokes a real model through your installed Codex CLI; use a new private output directory. The prompt asks Codex to read the stored context and reply through MCP. The runner verifies native tool events and persisted reply lineage, including a marker provided only through the mailbox. Native timeout is configurable and output capture is bounded. Once the native trial starts, it attempts to revoke both demo credentials when it returns; failures before that stage can leave issued credentials until expiry or manual revocation.
+
+In the recorded run, Codex successfully read the context, but native policy blocked its reply because the MCP write required approval under `never`. The command correctly returned failure instead of relaxing that policy. See [the native trial evidence](docs/research/2026-12-03-native-mailbox-trial.md). This opt-in trial does not enable the bridge task worker or establish ChatGPT connectivity.
+
+
 ## Plans and research
 
 - [Implementation status](docs/implementation-status.md): shipped boundaries, verification and next work.

@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"fixture-native-thread"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"type":"mcp_tool_call","server":"osmosis","tool":"read_messages","status":"in_progress"}}
+{"type":"item.completed","item":{"type":"mcp_tool_call","server":"osmosis","tool":"read_messages","status":"completed","error":null}}
+{"type":"item.started","item":{"type":"mcp_tool_call","server":"osmosis","tool":"send_message","status":"in_progress"}}
+{"type":"item.completed","item":{"type":"mcp_tool_call","server":"osmosis","tool":"send_message","status":"failed","error":{"message":"MCP tool call requires approval, but approval policy is never"}}}
+{"type":"turn.completed"}

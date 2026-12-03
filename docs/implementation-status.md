@@ -105,6 +105,15 @@ After the setup increment, the bounded native probe was retried against Codex 0.
 
 This validates real native read-only connectivity. It does not validate login, effective permissions or execution. The policy assessment still refuses execution; profile-list and configuration-requirement schema inspection did not reveal a resolved filesystem permission set. See [native probe evidence](research/2026-12-03-native-probe.md).
 
+## Native Codex mailbox trial increment
+
+- The standalone demo accepts explicit `--codex`/`--workspace` flags. The default still uses only SDK clients. The native mode preserves Codex's model, configuration, sandbox and approval settings while adding the Osmosis MCP server for that invocation.
+- Native CLI JSON events are captured with output/time limits and reduced to evidence. A successful exchange requires completed native read/send calls, no other reported native actions, and a persisted reply carrying the context-only marker, source identity and parent/correlation lineage.
+- A real Codex 0.173.0 turn successfully called `read_messages`. Its attempted reply included the received marker and correct lineage, but native policy rejected `send_message`: the write required approval while this noninteractive invocation used policy `never`. Codex stopped without fallback commands. SQLite retained only the original context message; both demo credentials were revoked.
+- A sanitized recorded-event fixture and tests ensure this partial success is not presented as a completed exchange. The runner reports approval blocking explicitly and does not modify policy or retry a native turn automatically.
+
+All 65 workspace tests, formatting, strict Clippy and release compilation passed. The SDK-only demo was also rerun. This is now real context delivery to a native Codex model, but native reply approval, execution delegation and ChatGPT integration remain incomplete. See [trial evidence](research/2026-12-03-native-mailbox-trial.md).
+
 ## Next implementation work
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.

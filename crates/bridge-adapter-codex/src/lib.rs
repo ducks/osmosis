@@ -1,6 +1,7 @@
 //! Codex registration and bounded executable probe. Execution is intentionally unavailable
 //! until native policy and approval integration have been implemented and tested.
 pub mod approvals;
+pub mod cli_events;
 pub mod client;
 pub mod policy;
 
