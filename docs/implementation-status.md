@@ -99,6 +99,12 @@ The stdio subprocess exchange is real MCP and SQLite, not a model execution fixt
 
 All 62 tests, formatting, strict Clippy and the release build passed. The standalone demonstration also passed outside the test harness. See [recorded run](research/2026-12-03-local-mailbox-demo.md). No native model or ChatGPT was invoked.
 
+## Native inspection follow-up
+
+After the setup increment, the bounded native probe was retried against Codex 0.173.0. Restricted execution again failed before initialization. With explicit tool approval outside the read-only state-directory restriction, the same bridge client successfully initialized the actual app-server, inspected configuration and listed scoped sessions. No matching indexed sessions were returned for `/home/urho/dev/osmosis`, so native thread reads/resumption remain untested.
+
+This validates real native read-only connectivity. It does not validate login, effective permissions or execution. The policy assessment still refuses execution; profile-list and configuration-requirement schema inspection did not reveal a resolved filesystem permission set. See [native probe evidence](research/2026-12-03-native-probe.md).
+
 ## Next implementation work
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.

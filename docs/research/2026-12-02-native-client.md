@@ -36,3 +36,5 @@ cargo run --offline --locked -p bridge-cli -- doctor --native --workspace /home/
 ```
 
 The executable probe returned `codex-cli 0.173.0`. Native inspection returned `AdapterUnavailable: App-server disconnected or could not start`; overall `ready` remained false with exit code 1. No model prompt was submitted, credentials extracted or Codex state directory substituted. This is not successful session discovery or an end-to-end acceptance run.
+
+Follow-up: [the 2026-12-03 probe](2026-12-03-native-probe.md) succeeded when explicitly approved outside the restrictive filesystem environment. Execution remains unavailable.
