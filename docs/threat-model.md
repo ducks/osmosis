@@ -35,3 +35,9 @@ Residual risks include erroneous authorized code changes, external tools with pe
 ## Implemented mailbox boundary
 
 The internal mailbox now checks owner/workspace/recipient grants and resource lineage, rechecks referenced artifact grants on retrieval, and assigns the sender from trusted ingress. Messages remain inert data. SQLite transactions enforce retry identity and quotas. `bridge messages list` is local operator administration; its explicit principal is not a credential. Service-bound local mailbox credentials and stdio MCP are now implemented (ADR 0004), with per-operation checks and tested live revocation. Remote ingress authentication, retention/deletion and an actual Codex-to-ChatGPT mailbox workflow remain pending. See ADR 0003 and the implementation status for tested scope.
+
+## Local native-review queue
+
+Native previews and option labels are untrusted data. The operator CLI renders them as JSON to escape terminal control characters, accepts only offered choices, and requires request-ID confirmation. It does not accept piped responses or expose a decision MCP tool. Terminal presence is not proof of human identity; same-UID processes with private-state access remain trusted host actors. No native human-attestation capability is advertised.
+
+Requests bind to a task dispatch fence, exact native session/turn, and ephemeral connection. Reconnection and restart recovery fence old responses; cancellation, deadline, completion and grant revocation are rechecked when deciding and consuming. Consumption occurs before native delivery and is never automatically replayed after ambiguity. Native resolution withdraws outstanding requests without implying task completion. A lost transport must trigger runtime fencing/reconciliation. The current queue is not yet wired to a live executing worker; these controls do not establish a successful native approval exchange. See ADR 0005.

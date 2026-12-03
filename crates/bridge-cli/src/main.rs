@@ -1,3 +1,4 @@
+mod approvals;
 mod mailbox;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -38,6 +39,11 @@ enum Command {
     Messages {
         #[command(subcommand)]
         command: MessageCommand,
+    },
+    /// Review native requests locally; never available through MCP.
+    Approvals {
+        #[command(subcommand)]
+        command: approvals::ReviewCommand,
     },
     /// Probe Codex; optionally inspect app-server in an explicitly selected workspace.
     Doctor {
@@ -88,6 +94,7 @@ async fn main() -> std::process::ExitCode {
         )
         .init();
     match Cli::parse().command {
+        Command::Approvals { command } => mailbox::report(approvals::run(command).await),
         Command::Init { config } => mailbox::report(mailbox::initialize(&config).await),
         Command::Serve { config, .. } => mailbox::report(mailbox::serve(&config).await),
         Command::Credentials { command } => mailbox::report(mailbox::credentials(command).await),

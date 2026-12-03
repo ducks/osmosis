@@ -735,7 +735,7 @@ async fn migrations_upgrade_registry_and_rollback_a_failed_migration() {
     )
     .unwrap();
     std::fs::write(
-        old.join("0006_failure.sql"),
+        old.join("0007_failure.sql"),
         "CREATE TABLE must_rollback(id TEXT); INSERT INTO missing_table VALUES (1);",
     )
     .unwrap();
@@ -752,6 +752,11 @@ async fn migrations_upgrade_registry_and_rollback_a_failed_migration() {
     std::fs::write(
         old.join("0005_credentials.sql"),
         include_str!("../migrations/0005_credentials.sql"),
+    )
+    .unwrap();
+    std::fs::write(
+        old.join("0006_approvals.sql"),
+        include_str!("../migrations/0006_approvals.sql"),
     )
     .unwrap();
     let mut conn = SqliteConnection::connect_with(&options).await.unwrap();
@@ -877,4 +882,311 @@ async fn reconciliation_requires_recorded_native_identity_and_releases_capacity_
     );
     assert!(store.claim_next(10, limits).await.unwrap().is_none());
     store.close().await;
+}
+
+fn review_prompt(key: &str) -> bridge_protocol::approvals::ReviewPrompt {
+    use bridge_protocol::approvals::*;
+    ReviewPrompt {
+        request_key: key.into(),
+        native_session: "native-session".into(),
+        native_turn: "turn".into(),
+        native_item: "item".into(),
+        preview: "SENSITIVE NATIVE REVIEW".into(),
+        form: ReviewForm::Decisions {
+            choices: vec![ApprovalDecision::AcceptOnce, ApprovalDecision::Cancel],
+        },
+    }
+}
+
+#[tokio::test]
+async fn review_decisions_are_bound_consumed_once_and_withdrawn_by_native_resolution() {
+    use bridge_protocol::approvals::ReviewResponse;
+    let dir = private_temp();
+    let path = dir.path().join("state.sqlite");
+    let store = Store::open(&path).await.unwrap();
+    let owner = PrincipalId::new();
+    let sid = session(&store, owner).await;
+    let task = store
+        .enqueue_authorized(
+            owner,
+            &submission(sid, "review", 30),
+            0,
+            TaskLimits::default(),
+        )
+        .await
+        .unwrap()
+        .task_id;
+    let dispatch = store
+        .claim_next(1, TaskLimits::default())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        store
+            .open_review_connection(owner, task, &dispatch.token, 2)
+            .await
+            .is_err()
+    );
+    store
+        .acknowledge_dispatch(owner, task, &dispatch.token, "turn", 2)
+        .await
+        .unwrap();
+    let connection = store
+        .open_review_connection(owner, task, &dispatch.token, 3)
+        .await
+        .unwrap();
+    let prompt = review_prompt("1");
+    let id = store.enqueue_review(&connection, &prompt, 4).await.unwrap();
+    assert_eq!(
+        store.enqueue_review(&connection, &prompt, 5).await.unwrap(),
+        id
+    );
+    let mut changed = prompt.clone();
+    changed.preview.push('!');
+    assert_eq!(
+        code(
+            store
+                .enqueue_review(&connection, &changed, 5)
+                .await
+                .unwrap_err()
+        ),
+        ErrorCode::IdempotencyConflict
+    );
+    changed = review_prompt("2");
+    changed.native_turn = "other".into();
+    assert!(
+        store
+            .enqueue_review(&connection, &changed, 5)
+            .await
+            .is_err()
+    );
+    assert!(store.reviews(PrincipalId::new(), task, 5).await.is_err());
+    let accept = ReviewResponse::Decision {
+        decision: ApprovalDecision::AcceptOnce,
+    };
+    assert!(
+        store
+            .decide_review(PrincipalId::new(), id, &accept, 5)
+            .await
+            .is_err()
+    );
+    assert!(
+        store
+            .decide_review(
+                owner,
+                id,
+                &ReviewResponse::Decision {
+                    decision: ApprovalDecision::Decline
+                },
+                5
+            )
+            .await
+            .is_err()
+    );
+    // A separate inspector connection can review without taking over runtime ownership.
+    let inspector = Store::open(&path).await.unwrap();
+    inspector
+        .decide_review(owner, id, &accept, 6)
+        .await
+        .unwrap();
+    assert!(store.decide_review(owner, id, &accept, 7).await.is_err());
+    assert_eq!(
+        store
+            .take_review_response(&connection, id, 7)
+            .await
+            .unwrap(),
+        Some(accept.clone())
+    );
+    assert!(
+        store
+            .take_review_response(&connection, id, 8)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let withdrawn = store
+        .enqueue_review(&connection, &review_prompt("2"), 9)
+        .await
+        .unwrap();
+    store.resolve_review(&connection, "2", 10).await.unwrap();
+    assert!(
+        store
+            .decide_review(owner, withdrawn, &accept, 11)
+            .await
+            .is_err()
+    );
+    assert!(
+        store
+            .take_review_response(&connection, withdrawn, 11)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let old = store
+        .enqueue_review(&connection, &review_prompt("3"), 12)
+        .await
+        .unwrap();
+    store.decide_review(owner, old, &accept, 13).await.unwrap();
+    let replacement = store
+        .open_review_connection(owner, task, &dispatch.token, 14)
+        .await
+        .unwrap();
+    assert!(
+        store
+            .take_review_response(&connection, old, 15)
+            .await
+            .is_err()
+    );
+    assert!(
+        store
+            .take_review_response(&replacement, old, 15)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .reviews(owner, task, 15)
+            .await
+            .unwrap()
+            .iter()
+            .any(|r| r.id == old && r.state == "invalidated")
+    );
+    let current = store
+        .enqueue_review(&replacement, &review_prompt("3"), 16)
+        .await
+        .unwrap();
+    assert_ne!(current, old);
+    store
+        .decide_review(owner, current, &accept, 17)
+        .await
+        .unwrap();
+    store.recover_inflight(18).await.unwrap();
+    assert!(
+        store
+            .take_review_response(&replacement, current, 19)
+            .await
+            .is_err()
+    );
+    assert!(
+        store
+            .reviews(owner, task, 19)
+            .await
+            .unwrap()
+            .iter()
+            .any(|r| r.id == current && r.state == "invalidated")
+    );
+    for event in store.task_audit(owner, task, 0, 100).await.unwrap() {
+        assert!(!event.action.contains("SENSITIVE"));
+    }
+}
+
+#[tokio::test]
+async fn review_delivery_rechecks_cancellation_deadline_and_execution_grants() {
+    use bridge_protocol::approvals::ReviewResponse;
+    for scenario in ["cancel", "deadline", "revoke", "complete"] {
+        let dir = private_temp();
+        let path = dir.path().join("state.sqlite");
+        let store = Store::open(&path).await.unwrap();
+        let owner = PrincipalId::new();
+        let sid = session(&store, owner).await;
+        let task = store
+            .enqueue_authorized(
+                owner,
+                &submission(sid, "review", 30),
+                0,
+                TaskLimits::default(),
+            )
+            .await
+            .unwrap()
+            .task_id;
+        let dispatch = store
+            .claim_next(1, TaskLimits::default())
+            .await
+            .unwrap()
+            .unwrap();
+        store
+            .acknowledge_dispatch(owner, task, &dispatch.token, "turn", 2)
+            .await
+            .unwrap();
+        let connection = store
+            .open_review_connection(owner, task, &dispatch.token, 3)
+            .await
+            .unwrap();
+        let id = store
+            .enqueue_review(&connection, &review_prompt("1"), 4)
+            .await
+            .unwrap();
+        let pending = store
+            .enqueue_review(&connection, &review_prompt("2"), 4)
+            .await
+            .unwrap();
+        let accept = ReviewResponse::Decision {
+            decision: ApprovalDecision::AcceptOnce,
+        };
+        store.decide_review(owner, id, &accept, 5).await.unwrap();
+        let now = match scenario {
+            "cancel" => {
+                store.request_cancellation(owner, task, 6).await.unwrap();
+                7
+            }
+            "deadline" => 30_000,
+            "complete" => {
+                store
+                    .complete(owner, task, &dispatch.token, "turn", success(), 6)
+                    .await
+                    .unwrap();
+                7
+            }
+            "revoke" => {
+                let mut conn =
+                    SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path))
+                        .await
+                        .unwrap();
+                let workspace: String =
+                    sqlx::query_scalar("SELECT workspace_id FROM session_mappings WHERE id=?")
+                        .bind(sid.to_string())
+                        .fetch_one(&mut conn)
+                        .await
+                        .unwrap();
+                conn.close().await.unwrap();
+                store
+                    .set_workspace_grant(
+                        owner,
+                        serde_json::from_value(serde_json::Value::String(workspace)).unwrap(),
+                        dispatch.task.service_id,
+                        Permission::Execute,
+                        false,
+                        6,
+                    )
+                    .await
+                    .unwrap();
+                7
+            }
+            _ => unreachable!(),
+        };
+        assert!(
+            store
+                .take_review_response(&connection, id, now)
+                .await
+                .is_err(),
+            "{scenario}"
+        );
+        assert!(
+            store
+                .decide_review(owner, pending, &accept, now)
+                .await
+                .is_err(),
+            "{scenario}"
+        );
+        assert!(
+            store
+                .reviews(owner, task, now)
+                .await
+                .unwrap()
+                .iter()
+                .all(|r| r.state == "invalidated"),
+            "{scenario}"
+        );
+    }
 }

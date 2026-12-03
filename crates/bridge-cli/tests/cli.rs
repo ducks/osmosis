@@ -127,3 +127,25 @@ async fn local_mailbox_list_reads_real_state_and_checks_grants() {
     assert!(output.stdout.is_empty());
     assert!(!String::from_utf8_lossy(&output.stderr).contains("review this"));
 }
+
+#[test]
+fn review_responses_require_an_interactive_operator_terminal() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_bridge"))
+        .args([
+            "approvals",
+            "respond",
+            "--state",
+            "/does/not/exist",
+            "--principal",
+            "invalid",
+            "--task",
+            "invalid",
+            "--id",
+            "invalid",
+        ])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("local interactive terminal"));
+}

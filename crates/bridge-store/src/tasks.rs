@@ -79,7 +79,7 @@ pub struct AuditEvent {
 fn decode<T: serde::de::DeserializeOwned>(value: String) -> Result<T> {
     Ok(serde_json::from_value(serde_json::Value::String(value))?)
 }
-fn record(row: &SqliteRow) -> Result<TaskRecord> {
+pub(crate) fn record(row: &SqliteRow) -> Result<TaskRecord> {
     let reason: Option<String> = row.try_get("cancel_reason")?;
     let result: Option<String> = row.try_get("result_json")?;
     Ok(TaskRecord {
@@ -110,7 +110,7 @@ fn state_name(state: TaskState) -> Result<String> {
         .expect("state serializes to a string")
         .to_owned())
 }
-fn timestamp(now: i64) -> Result<()> {
+pub(crate) fn timestamp(now: i64) -> Result<()> {
     if now < 0 {
         return Err(BridgeError::invalid("Timestamp must be nonnegative").into());
     }
@@ -126,7 +126,7 @@ fn transition(from: TaskState, to: TaskState) -> Result<()> {
     }
     Ok(())
 }
-async fn audit(
+pub(crate) async fn audit(
     tx: &mut Transaction<'_, Sqlite>,
     task: &TaskRecord,
     action: &str,
@@ -137,7 +137,7 @@ async fn audit(
         .bind(task.receipt.task_id.to_string()).bind(task.owner.to_string()).bind(action).bind(state_name(state)?).bind(now).execute(&mut **tx).await?;
     Ok(())
 }
-async fn owned(
+pub(crate) async fn owned(
     tx: &mut Transaction<'_, Sqlite>,
     owner: PrincipalId,
     id: TaskId,
@@ -149,7 +149,7 @@ async fn owned(
         .await?
         .ok_or(StoreError::Denied)
 }
-fn fence(row: &SqliteRow, token: &DispatchToken) -> Result<()> {
+pub(crate) fn fence(row: &SqliteRow, token: &DispatchToken) -> Result<()> {
     let current: Option<String> = row.try_get("dispatch_token")?;
     if current.as_deref() != Some(token.0.as_str()) {
         return Err(BridgeError::new(

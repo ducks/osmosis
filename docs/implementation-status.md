@@ -114,6 +114,15 @@ This validates real native read-only connectivity. It does not validate login, e
 
 All 65 workspace tests, formatting, strict Clippy and release compilation passed. The SDK-only demo was also rerun. This is now real context delivery to a native Codex model, but native reply approval, execution delegation and ChatGPT integration remain incomplete. See [trial evidence](research/2026-12-03-native-mailbox-trial.md).
 
+## Native review queue increment
+
+- Migration 0006 adds a durable, bounded review queue bound to the task's dispatch fence, acknowledged native turn and live connection. Reconnection invalidates old requests; cancellation, expiry, revocation, completion and recovery prevent later responses.
+- Native command/file decisions remain one-time only. The Codex codec now also supports exact multiple-choice user-input responses, rejecting secret, free-form and automatically resolving forms.
+- Local `bridge approvals list/respond` commands expose review history and interactive operator decisions. No MCP approval tool, native policy override, or human-attestation capability is introduced. Responses are consumed once before transport delivery and cannot be automatically replayed.
+- These primitives are tested independently. A live native worker/callback dispatcher remains missing, so this does not unblock the native mailbox trial or demonstrate a successful native write. See [ADR 0005](adr/0005-native-review-queue.md).
+
+Validation: 70 tests passed across the workspace suite and final CLI test rerun; formatting, strict Clippy and release compilation passed. No new live native exchange was attempted in this increment.
+
 ## Next implementation work
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.

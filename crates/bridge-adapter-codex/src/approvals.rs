@@ -112,3 +112,100 @@ pub fn deny_unhandled(method: &str, id: Value) -> Value {
         _ => json!({"id":id,"error":{"code":-32601,"message":"Unsupported native request"}}),
     }
 }
+
+/// Normalize supported native review requests without inventing permission choices.
+pub fn review(
+    method: &str,
+    id: &Value,
+    params: &Value,
+) -> Result<bridge_protocol::approvals::ReviewPrompt, BridgeError> {
+    use bridge_protocol::approvals::*;
+    if method != "item/tool/requestUserInput" {
+        let request = parse(method, id, params)?;
+        let prompt = ReviewPrompt {
+            request_key: request.request_key,
+            native_session: request.thread_id,
+            native_turn: request.turn_id,
+            native_item: request.item_id,
+            preview: request.preview,
+            form: ReviewForm::Decisions {
+                choices: request.allowed,
+            },
+        };
+        prompt.validate()?;
+        return Ok(prompt);
+    }
+    if !(id.is_string() || id.is_i64() || id.is_u64())
+        || params.get("isBlocking").and_then(Value::as_bool) != Some(true)
+        || params.get("autoResolutionMs").is_some_and(|v| !v.is_null())
+    {
+        return Err(invalid());
+    }
+    let raw = params
+        .get("questions")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?;
+    let mut questions = Vec::new();
+    for q in raw {
+        for flag in ["isSecret", "isOther"] {
+            if q.get(flag).is_some_and(|v| v.as_bool() != Some(false)) {
+                return Err(invalid());
+            }
+        }
+        let options = q
+            .get("options")
+            .and_then(Value::as_array)
+            .ok_or_else(invalid)?
+            .iter()
+            .map(|o| {
+                Ok(ReviewOption {
+                    label: field(o, "label")?,
+                    description: o
+                        .get("description")
+                        .and_then(Value::as_str)
+                        .ok_or_else(invalid)?
+                        .into(),
+                })
+            })
+            .collect::<Result<Vec<_>, BridgeError>>()?;
+        questions.push(ReviewQuestion {
+            id: field(q, "id")?,
+            header: field(q, "header")?,
+            question: q
+                .get("question")
+                .and_then(Value::as_str)
+                .ok_or_else(invalid)?
+                .into(),
+            options,
+        });
+    }
+    let prompt = ReviewPrompt {
+        request_key: serde_json::to_string(id).map_err(|_| invalid())?,
+        native_session: field(params, "threadId")?,
+        native_turn: field(params, "turnId")?,
+        native_item: field(params, "itemId")?,
+        preview: serde_json::to_string_pretty(params).map_err(|_| invalid())?,
+        form: ReviewForm::Questions { questions },
+    };
+    prompt.validate()?;
+    Ok(prompt)
+}
+
+pub fn review_response(
+    request: &bridge_protocol::approvals::ReviewPrompt,
+    response: &bridge_protocol::approvals::ReviewResponse,
+) -> Result<Value, BridgeError> {
+    use bridge_protocol::approvals::ReviewResponse;
+    request.validate_response(response)?;
+    let id: Value = serde_json::from_str(&request.request_key).map_err(|_| invalid())?;
+    if !(id.is_string() || id.is_i64() || id.is_u64()) {
+        return Err(invalid());
+    }
+    let result = match response {
+        ReviewResponse::Decision { decision } => json!({"decision":wire_decision(*decision)}),
+        ReviewResponse::Answers { answers } => {
+            json!({"answers":answers.iter().map(|(k,v)| (k.clone(),json!({"answers":[v]}))).collect::<serde_json::Map<_,_>>()})
+        }
+    };
+    Ok(json!({"id":id,"result":result}))
+}

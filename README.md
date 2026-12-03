@@ -145,3 +145,9 @@ Validate the plans using the current repository-local ARF CLI; the globally inst
 The specs remain drafts with explicit runtime, sandbox, approval, mailbox, OAuth and ChatGPT/tunnel integration questions. Structural validation does not establish runtime correctness.
 
 Connect the harnesses. Do not replace them.
+
+### Local native-request review primitives
+
+`bridge approvals list --state PATH --principal OWNER --task TASK` inspects persisted native review requests. `bridge approvals respond` accepts the same arguments plus `--id REQUEST` and requires an interactive local terminal, an offered choice, and explicit request-ID confirmation. Decisions are never exposed through MCP.
+
+The native worker is not wired to this queue yet, so it will contain no real native requests in the current mailbox demo. This does not change Codex's approval policy or unblock the `never` rejection. See [ADR 0005](docs/adr/0005-native-review-queue.md) for connection fencing, one-time delivery and limitations.
