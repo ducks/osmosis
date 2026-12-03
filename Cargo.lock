@@ -155,6 +155,9 @@ dependencies = [
  "bridge-protocol",
  "bridge-store",
  "clap",
+ "rmcp",
+ "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -177,10 +180,17 @@ dependencies = [
 name = "bridge-mcp"
 version = "0.1.0"
 dependencies = [
+ "bridge-core",
  "bridge-protocol",
+ "bridge-store",
+ "futures",
  "rmcp",
  "schemars",
+ "serde",
  "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -1266,6 +1276,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+ "tokio-stream",
  "tokio-util",
  "tracing",
 ]

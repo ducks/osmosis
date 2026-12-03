@@ -1,5 +1,6 @@
 //! Pull-only mailbox. Trusted ingress supplies the authenticated principal and
 //! clock. Messages never invoke an adapter, change a grant or authorize execution.
+use crate::credentials::{MailboxActor, authenticate};
 use crate::{
     Store, StoreError,
     permissions::{authorize, authorize_session},
@@ -132,6 +133,26 @@ impl Store {
         now: i64,
         limits: MailboxLimits,
     ) -> Result<Message> {
+        self.send_for(MailboxActor::Owner(owner), request, now, limits)
+            .await
+    }
+    pub async fn send_message_with_credential(
+        &self,
+        token: &str,
+        request: &SendMessage,
+        now: i64,
+        limits: MailboxLimits,
+    ) -> Result<Message> {
+        self.send_for(MailboxActor::Credential(token), request, now, limits)
+            .await
+    }
+    async fn send_for(
+        &self,
+        actor: MailboxActor<'_>,
+        request: &SendMessage,
+        now: i64,
+        limits: MailboxLimits,
+    ) -> Result<Message> {
         if limits.max_messages == 0 || limits.max_messages > 100_000 {
             return Err(BridgeError::invalid("Invalid mailbox quota").into());
         }
@@ -140,6 +161,15 @@ impl Store {
             return Err(BridgeError::invalid("Invalid timestamp").into());
         }
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let (owner, sender_service) = authenticate(
+            &mut tx,
+            actor,
+            request.workspace_id,
+            request.recipient,
+            true,
+            now,
+        )
+        .await?;
         authorize(
             &mut tx,
             owner,
@@ -157,13 +187,25 @@ impl Store {
         )
         .await?;
         references(&mut tx, owner, request).await?;
-        let canonical = serde_json::to_vec(&serde_json::to_value(request)?)?;
+        let canonical = match sender_service {
+            Some(service) => serde_json::to_vec(
+                &serde_json::json!({"sender_service":service,"request":request}),
+            )?,
+            None => serde_json::to_vec(&serde_json::to_value(request)?)?,
+        };
+        let key = match sender_service {
+            Some(service) => format!(
+                "service:{service}:{:x}",
+                Sha256::digest(request.idempotency_key.as_bytes())
+            ),
+            None => request.idempotency_key.clone(),
+        };
         let hash = format!("{:x}", Sha256::digest(canonical));
         if let Some(row) = sqlx::query(
             "SELECT request_hash,document FROM messages WHERE owner=? AND idempotency_key=?",
         )
         .bind(owner.to_string())
-        .bind(&request.idempotency_key)
+        .bind(&key)
         .fetch_optional(&mut *tx)
         .await?
         {
@@ -197,6 +239,7 @@ impl Store {
             id: MessageId::new(),
             correlation_id: request.correlation_id,
             sender: owner,
+            sender_service,
             recipient: request.recipient,
             session_id: request.session_id,
             task_id: request.task_id,
@@ -207,7 +250,7 @@ impl Store {
             delivery_status: DeliveryStatus::Available,
         };
         sqlx::query("INSERT INTO messages(id,owner,workspace_id,recipient,idempotency_key,request_hash,document) VALUES (?,?,?,?,?,?,?)")
-            .bind(message.id.to_string()).bind(owner.to_string()).bind(request.workspace_id.to_string()).bind(request.recipient.to_string()).bind(&request.idempotency_key).bind(hash).bind(serde_json::to_string(&message)?).execute(&mut *tx).await?;
+            .bind(message.id.to_string()).bind(owner.to_string()).bind(request.workspace_id.to_string()).bind(request.recipient.to_string()).bind(&key).bind(hash).bind(serde_json::to_string(&message)?).execute(&mut *tx).await?;
         sqlx::query("INSERT INTO message_audit(message_id,owner,action,timestamp_ms) VALUES (?,?,'message_stored',?)")
             .bind(message.id.to_string()).bind(owner.to_string()).bind(now).execute(&mut *tx).await?;
         tx.commit().await?;
@@ -219,6 +262,23 @@ impl Store {
         &self,
         owner: PrincipalId,
         request: &ReadMessages,
+    ) -> Result<Page<Message>> {
+        self.read_for(MailboxActor::Owner(owner), request, 0).await
+    }
+    pub async fn read_messages_with_credential(
+        &self,
+        token: &str,
+        request: &ReadMessages,
+        now: i64,
+    ) -> Result<Page<Message>> {
+        self.read_for(MailboxActor::Credential(token), request, now)
+            .await
+    }
+    async fn read_for(
+        &self,
+        actor: MailboxActor<'_>,
+        request: &ReadMessages,
+        now: i64,
     ) -> Result<Page<Message>> {
         request.page.validate()?;
         let after = request
@@ -233,6 +293,15 @@ impl Store {
             return Err(BridgeError::invalid("Invalid mailbox cursor").into());
         }
         let mut tx = self.pool.begin().await?;
+        let (owner, _) = authenticate(
+            &mut tx,
+            actor,
+            request.workspace_id,
+            request.recipient,
+            false,
+            now,
+        )
+        .await?;
         authorize(
             &mut tx,
             owner,

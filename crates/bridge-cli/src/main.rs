@@ -1,11 +1,13 @@
+mod mailbox;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
+use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Parser)]
 #[command(
     name = "bridge",
     version,
-    about = "Osmosis bridge development tools (execution and serving not yet implemented)"
+    about = "Osmosis local mailbox MCP and development tools (native execution unavailable)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -15,6 +17,18 @@ struct Cli {
 enum Command {
     /// Export planned MCP schemas; these tools are not live handlers.
     Schema,
+    /// Run the local mailbox MCP server. Does not open an HTTP listener.
+    Serve {
+        #[arg(long, required = true)]
+        stdio: bool,
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// Local-operator credential administration. Never exposed as MCP tools.
+    Credentials {
+        #[command(subcommand)]
+        command: mailbox::CredentialCommand,
+    },
     /// Inspect local operator-owned mailboxes; not a service credential interface.
     Messages {
         #[command(subcommand)]
@@ -52,12 +66,22 @@ enum MessageCommand {
 }
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .with_writer(std::io::stderr)
-        .json()
+    // The SDK can log raw malformed frames. Suppress dependency logs even when
+    // RUST_LOG requests trace; only bridge-owned events reach this subscriber.
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::from_default_env())
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_writer(std::io::stderr)
+                .json()
+                .with_filter(tracing_subscriber::filter::filter_fn(|metadata| {
+                    metadata.target().starts_with("bridge")
+                })),
+        )
         .init();
     match Cli::parse().command {
+        Command::Serve { config, .. } => mailbox::report(mailbox::serve(&config).await),
+        Command::Credentials { command } => mailbox::report(mailbox::credentials(command).await),
         Command::Messages {
             command:
                 MessageCommand::List {
@@ -118,8 +142,8 @@ async fn main() -> std::process::ExitCode {
                     {"name": "codex_executable", "status": status, "detail": detail},
                     native_check,
                     {"name": "native_execution", "status": "unsupported", "detail": "Native authorization and approval adapter not implemented"},
-                    {"name": "authentication", "status": "unknown", "detail": "No authentication configuration implemented"},
-                    {"name": "connectivity", "status": "unknown", "detail": "No MCP listener implemented"}
+                    {"name": "authentication", "status": "unknown", "detail": "Local mailbox credentials supported; OAuth is not implemented"},
+                    {"name": "connectivity", "status": "unknown", "detail": "Local stdio MCP supported; no HTTP listener implemented"}
                 ]})
             );
             // Readiness must not turn green merely because --version works.

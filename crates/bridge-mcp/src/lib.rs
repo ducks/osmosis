@@ -1,6 +1,5 @@
-//! Design-time tool catalog. There is no network listener or executable handler yet.
-//! Descriptors must not be advertised by a live server until matching authorization
-//! and handlers are available.
+//! Planned full catalog and a credential-scoped local mailbox MCP server.
+pub mod mailbox;
 use bridge_protocol::{requests::*, *};
 use rmcp::model::{Tool, ToolAnnotations};
 use schemars::{JsonSchema, schema_for};

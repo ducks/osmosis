@@ -1,0 +1,5 @@
+{
+  "state": "state.sqlite",
+  "credential_file": "mailbox.secret",
+  "max_mailbox_messages": 1000
+}

@@ -78,12 +78,24 @@ The actual 0.173.0 app-server probe failed before initialization with a disconne
 
 Seven mailbox integration tests and one CLI integration test cover restart recovery, concurrent retries, quota races/configuration, grant revocation, lineage, artifact grants, and inert decision/task payloads. The CLI test reads a real SQLite database. All 53 workspace tests, formatting, strict Clippy and release compilation passed. Migration upgrade/rollback tests include the new migration. No native Codex or ChatGPT mailbox round trip is claimed.
 
+## Local credential-scoped MCP increment
+
+- Migration 0005 stores credential scope/digests and issuance/revocation audit events. Scope binds owner, source service, workspace, one outgoing recipient, inbox-read permission and expiry. Plaintext tokens are never stored in SQLite.
+- Authenticated mailbox operations check credentials and grants inside their database transaction. Rotation preserves source-service retry identity. Service attribution is assigned to the new optional `sender_service` envelope field; existing/operator messages retain no service attribution.
+- `bridge credentials issue/revoke` provide local operator administration. Issuance writes a new private secret file, not a secret on stdout. `bridge serve --stdio --config FILE` launches the local MCP mailbox with externally configured state, credential file and quota.
+- The running server advertises only permitted mailbox tools, returns typed structured results, and rejects execution tools. It uses the actual rmcp codec/transport with bounded frames, initialization/call deadlines and a per-connection concurrent-handler bound.
+- Credential revocation affects later transactions on an existing connection. Expiry, source/destination grants and object lineage are not cached as lasting authority. Dependency logs are suppressed in the CLI because the SDK's debug logging can contain raw frames.
+
+Four credential integration tests, a real two-client SDK exchange, and a real CLI subprocess/OS-pipe MCP exchange cover the new boundary. Tests include live revocation, role restrictions, rotation/restart, private token files, malformed/oversized frames and trace-log redaction. All 59 workspace tests, formatting, strict Clippy and release compilation passed. The migration upgrade/rollback test includes migration 0005.
+
+The stdio subprocess exchange is real MCP and SQLite, not a model execution fixture. It does not claim native Codex execution, a ChatGPT tool invocation, or the original end-to-end MVP. State/service/workspace provisioning remains an internal API prerequisite. See ADR 0004.
+
 ## Next implementation work
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.
 2. Implement native policy verification and human approval handling before enabling Codex execution.
 3. Connect a bounded worker to the durable queue and the native app-server client, including exclusive runtime ownership, interruption and live reconciliation checks.
-4. Add service-bound mailbox credentials, authenticated MCP handlers and ChatGPT connectivity.
+4. Add authenticated HTTP/OAuth handlers for the remaining tools and ChatGPT connectivity.
 5. Complete CLI administration and the real end-to-end acceptance run described in ARF.
 
-The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is no listener, native-executing task worker, service credential issuer, OAuth implementation or native turn execution in these increments.
+The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is no HTTP listener, native-executing task worker, OAuth implementation or native turn execution in these increments. A credential-scoped local stdio mailbox server and local credential issuer are available.

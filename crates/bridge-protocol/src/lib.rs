@@ -32,7 +32,8 @@ id!(
     WorkspaceId,
     PrincipalId,
     CorrelationId,
-    BundleId
+    BundleId,
+    CredentialId
 );
 
 #[derive(
@@ -216,6 +217,9 @@ pub struct Message {
     pub id: MessageId,
     pub correlation_id: CorrelationId,
     pub sender: PrincipalId,
+    /// Present only when ingress authenticated a service-bound credential.
+    #[serde(default)]
+    pub sender_service: Option<ServiceId>,
     pub recipient: ServiceId,
     pub session_id: Option<SessionId>,
     pub task_id: Option<TaskId>,

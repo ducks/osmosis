@@ -146,6 +146,7 @@ fn messages_round_trip_without_elevating_decisions() {
             id: MessageId::new(),
             correlation_id: CorrelationId::new(),
             sender: PrincipalId::new(),
+            sender_service: None,
             recipient: ServiceId::new(),
             session_id: None,
             task_id: None,

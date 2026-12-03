@@ -13,3 +13,13 @@ bridge-protocol.workspace = true
 rmcp.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
+bridge-store.workspace = true
+serde.workspace = true
+tokio.workspace = true
+futures.workspace = true
+tokio-util.workspace = true
+
+[dev-dependencies]
+rmcp = { workspace = true, features = ["client"] }
+bridge-core.workspace = true
+tempfile.workspace = true

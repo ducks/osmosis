@@ -16,6 +16,8 @@ bridge-mcp.workspace = true
 bridge-adapter-codex.workspace = true
 clap.workspace = true
 serde_json.workspace = true
+serde.workspace = true
+rustix.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -25,4 +27,5 @@ name = "bridge"
 path = "src/main.rs"
 
 [dev-dependencies]
+rmcp = { workspace = true, features = ["client"] }
 tempfile.workspace = true
