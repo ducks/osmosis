@@ -17,6 +17,11 @@ struct Cli {
 enum Command {
     /// Export planned MCP schemas; these tools are not live handlers.
     Schema,
+    /// Provision new mailbox services and read/message grants from operator config.
+    Init {
+        #[arg(long)]
+        config: PathBuf,
+    },
     /// Run the local mailbox MCP server. Does not open an HTTP listener.
     Serve {
         #[arg(long, required = true)]
@@ -36,6 +41,9 @@ enum Command {
     },
     /// Probe Codex; optionally inspect app-server in an explicitly selected workspace.
     Doctor {
+        /// Validate local mailbox configuration and a real MCP subprocess handshake.
+        #[arg(long, conflicts_with_all = ["native", "workspace"])]
+        config: Option<PathBuf>,
         #[arg(long, default_value = "codex")]
         codex: PathBuf,
         /// Start a read-only app-server probe (requires --workspace).
@@ -80,6 +88,7 @@ async fn main() -> std::process::ExitCode {
         )
         .init();
     match Cli::parse().command {
+        Command::Init { config } => mailbox::report(mailbox::initialize(&config).await),
         Command::Serve { config, .. } => mailbox::report(mailbox::serve(&config).await),
         Command::Credentials { command } => mailbox::report(mailbox::credentials(command).await),
         Command::Messages {
@@ -110,10 +119,14 @@ async fn main() -> std::process::ExitCode {
             std::process::ExitCode::SUCCESS
         }
         Command::Doctor {
+            config,
             codex,
             native,
             workspace,
         } => {
+            if let Some(config) = config {
+                return mailbox::doctor(&config).await;
+            }
             let version = bridge_adapter_codex::probe_version(&codex).await;
             let (status, detail) = match version {
                 Ok(v) => ("pass", v),

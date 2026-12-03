@@ -8,7 +8,7 @@ Discuss a project in ChatGPT, send a deliberate context handoff to a Codex threa
 
 The Rust workspace now provides service-neutral contracts, durable task lifecycle primitives, workspace grants, artifact snapshots, persistent mailboxes, and a local stdio MCP mailbox server. It does **not** yet execute native tasks or provide ChatGPT's remote HTTP/OAuth integration. Codex execution capabilities remain unsupported until native authorization and approvals are integrated.
 
-`bridge schema` exports the fourteen planned tools with `operational: false`. `bridge doctor` checks the Codex executable version. Add `--native --workspace PATH` to opt into an app-server handshake, policy assessment and a scoped thread-list probe. The read-only client is pinned to Codex 0.173.0; other versions fail closed. Overall readiness remains false (exit code 1). Neither probe submits prompts or establishes execution readiness.
+`bridge schema` exports the fourteen planned tools with `operational: false`. `bridge doctor` checks the Codex executable version. Add `--native --workspace PATH` to opt into an app-server handshake, policy assessment and a scoped thread-list probe. The read-only client is pinned to Codex 0.173.0; other versions fail closed. Without `--config`, overall readiness remains false (exit code 1). `doctor --config FILE` instead checks local mailbox readiness, including a real MCP subprocess handshake; it can return success with `scope: "local_mailbox"`. Neither mode submits model prompts or establishes native execution readiness.
 
 ## Development
 
@@ -58,13 +58,19 @@ bridge messages list --state /private/state/bridge.sqlite \
   --limit 50
 ```
 
-Use the returned `next_cursor` as `--cursor` to read the next page. Reads do not consume messages. `--principal` selects an owner scope for the trusted local operator; it is not authentication and must never be forwarded from an agent as proof of identity. The command opens the database through the store and may apply pending migrations. Workspace/service provisioning still uses internal APIs. Credential-authenticated sending is available through the local MCP server below.
+Use the returned `next_cursor` as `--cursor` to read the next page. Reads do not consume messages. `--principal` selects an owner scope for the trusted local operator; it is not authentication and must never be forwarded from an agent as proof of identity. The command opens the database through the store and may apply pending migrations. `bridge init --config FILE` provisions new workspace/service registrations and read/message grants. Credential-authenticated sending is available through the local MCP server below.
 
 Messages require explicit workspace scope and read/message grants. They cannot start tasks or grant permissions. The internal runtime can configure the mailbox quota (default 1,000 messages per owner/workspace/recipient); full mailboxes reject new messages without eviction, while identical retries retain their original receipts. Retention/deletion remain unimplemented. See [mailbox decisions](docs/adr/0003-persistent-mailbox.md).
 
 ## Local MCP mailbox
 
-Requires existing private state, registered services and workspace read/message grants. This is a local stdio integration for MCP clients, not ChatGPT's remote connector.
+This is a local stdio integration for MCP clients, not ChatGPT's remote connector. Start by copying [the setup template](examples/mailbox-setup.json) to your chosen configuration directory. Set the workspace root, state path, IDs and service names, then run:
+
+```sh
+bridge init --config /path/to/mailbox-setup.json
+```
+
+Paths resolve relative to that file. The workspace must exist. Missing state directories are created with private permissions; existing public state directories are rejected without chmod. Setup grants only read/message permissions. All registrations and grants commit together. Existing workspace/service identities cause a conflict, so rerunning setup cannot overwrite services or restore revoked grants.
 
 Copy [the credential scope template](examples/mailbox-credential-scope.json), replace its IDs with registered IDs and set `expires_ms` to a future UTC Unix millisecond timestamp. Its initial zero expiry deliberately cannot issue a token. Then run:
 
@@ -83,12 +89,24 @@ bridge credentials revoke --state /private/state/bridge.sqlite \
   --principal OWNER_UUID --id CREDENTIAL_UUID
 ```
 
-All writers must use the same operator-configured mailbox quota. Neither mailbox tool authorizes execution or wakes ChatGPT. General setup/provisioning is still incomplete; the integration tests provide the reproducible local setup and real subprocess demonstration:
+All writers must use the same operator-configured mailbox quota. Neither mailbox tool authorizes execution or wakes ChatGPT. Check the configured service with:
 
 ```sh
-cargo test -p bridge-cli --test stdio_mailbox --locked
-cargo test -p bridge-mcp --test mailbox --locked
+bridge doctor --config /private/state/mailbox-server.json
 ```
+
+This checks private files, credential expiry/revocation, source/destination grants, quota, and a real subprocess MCP handshake/tool list. A successful report is explicitly scoped to the local mailbox.
+
+For a complete demonstration from an empty directory:
+
+```sh
+cargo build -p bridge-cli --bin bridge --locked
+cargo run -p bridge-cli --example mailbox_roundtrip --locked -- \
+  --bridge target/debug/bridge --config examples/local-mailbox-demo.json \
+  --out /tmp/osmosis-mailbox-demo
+```
+
+Choose an output directory that does not already exist. The example provisions two services through the CLI, checks both with doctor, sends a message, retrieves it after restarting the bridge, and verifies live revocation. On success it revokes both demo credentials and retains the private state/configuration files for inspection. This is a real local MCP demonstration, not a Codex/ChatGPT model run. See [recorded evidence](docs/research/2026-12-03-local-mailbox-demo.md).
 
 See [the local MCP decision](docs/adr/0004-local-mailbox-mcp.md) for authentication boundaries, limits and remaining work.
 

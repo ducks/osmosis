@@ -3,6 +3,7 @@ pub mod artifacts;
 pub mod credentials;
 pub mod messages;
 pub mod permissions;
+pub mod setup;
 pub mod tasks;
 
 use bridge_core::workspace::Permission;

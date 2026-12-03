@@ -40,7 +40,16 @@ fn default_quota() -> u32 {
     1000
 }
 fn json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, &'static str> {
-    let file = std::fs::File::open(path).map_err(|_| "Cannot open configuration")?;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32);
+    }
+    let file = options
+        .open(path)
+        .map_err(|_| "Cannot open configuration")?;
     if !file
         .metadata()
         .map_err(|_| "Cannot inspect configuration")?
@@ -196,5 +205,157 @@ pub fn report(result: Result<(), &'static str>) -> std::process::ExitCode {
             eprintln!("{}", serde_json::json!({"error":message}));
             std::process::ExitCode::FAILURE
         }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InitConfig {
+    state: PathBuf,
+    workspace_root: PathBuf,
+    mailboxes: bridge_store::setup::MailboxSetup,
+}
+fn resolve(base: &Path, path: PathBuf) -> PathBuf {
+    if path.is_relative() {
+        base.join(path)
+    } else {
+        path
+    }
+}
+pub async fn initialize(config_path: &Path) -> Result<(), &'static str> {
+    use bridge_core::workspace::WorkspaceRoot;
+    let config: InitConfig = json_file(config_path)?;
+    config
+        .mailboxes
+        .validate()
+        .map_err(|_| "Invalid mailbox setup")?;
+    let base = config_path.parent().unwrap_or_else(|| Path::new("."));
+    let root = WorkspaceRoot::open(&resolve(base, config.workspace_root))
+        .map_err(|_| "Cannot open workspace root")?;
+    let state = resolve(base, config.state);
+    let parent = state
+        .parent()
+        .ok_or("State file requires a parent directory")?;
+    if !parent.exists() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(parent)
+                .map_err(|_| "Cannot create private state directory")?;
+        }
+        #[cfg(not(unix))]
+        {
+            return Err("Private state directory creation is not implemented on this platform");
+        }
+    }
+    let store = Store::open(&state)
+        .await
+        .map_err(|_| "Cannot open private state database")?;
+    let now = bridge_mcp::mailbox::now_ms().map_err(|_| "Clock unavailable")?;
+    let result = store
+        .initialize_mailboxes(&config.mailboxes, &root, now)
+        .await;
+    store.close().await;
+    result.map_err(|_|"Mailbox setup conflicts with existing resources or could not be stored; no setup grants changed")?;
+    println!(
+        "{}",
+        serde_json::json!({"owner":config.mailboxes.owner,"workspace_id":config.mailboxes.workspace_id,"services":config.mailboxes.services,"permissions":["read","message"],"native_execution":false})
+    );
+    Ok(())
+}
+
+async fn probe_mailbox(config_path: &Path) -> Result<serde_json::Value, &'static str> {
+    use bridge_core::workspace::Permission;
+    use rmcp::ServiceExt;
+    let config: ServeConfig = json_file(config_path)?;
+    if config.max_mailbox_messages == 0 || config.max_mailbox_messages > 100_000 {
+        return Err("Invalid mailbox quota");
+    }
+    let base = config_path.parent().unwrap_or_else(|| Path::new("."));
+    let token = read_secret(&resolve(base, config.credential_file))?;
+    let store = existing_store(&resolve(base, config.state)).await?;
+    let now = bridge_mcp::mailbox::now_ms().map_err(|_| "Clock unavailable")?;
+    let scope = store
+        .mailbox_credential_scope(&token, now)
+        .await
+        .map_err(|_| "Credential is expired, revoked or not authorized")?;
+    if let Some(target) = scope.send_to {
+        for p in [Permission::Read, Permission::Message] {
+            store
+                .check_workspace_grant(scope.owner, target, scope.workspace_id, p)
+                .await
+                .map_err(|_| "Destination mailbox grants are unavailable")?;
+        }
+    }
+    store.close().await;
+    let executable = std::env::current_exe().map_err(|_| "Cannot locate bridge executable")?;
+    let mut child = tokio::process::Command::new(executable)
+        .arg("serve")
+        .arg("--stdio")
+        .arg("--config")
+        .arg(config_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|_| "Cannot start mailbox MCP probe")?;
+    let read = child.stdout.take().ok_or("Missing MCP output")?;
+    let write = child.stdin.take().ok_or("Missing MCP input")?;
+    let client = ().serve((read, write)).await.map_err(|_| "Mailbox MCP initialization failed")?;
+    let result = client
+        .list_tools(None)
+        .await
+        .map_err(|_| "Mailbox tool discovery failed");
+    let cleanup = client.cancel().await;
+    let status = child
+        .wait()
+        .await
+        .map_err(|_| "Mailbox MCP cleanup failed")?;
+    cleanup.map_err(|_| "Mailbox MCP cleanup failed")?;
+    if !status.success() {
+        return Err("Mailbox MCP exited unsuccessfully");
+    }
+    let names: std::collections::BTreeSet<String> = result?
+        .tools
+        .into_iter()
+        .map(|t| t.name.into_owned())
+        .collect();
+    let mut expected = std::collections::BTreeSet::new();
+    if scope.can_read {
+        expected.insert("read_messages".to_owned());
+    }
+    if scope.send_to.is_some() {
+        expected.insert("send_message".to_owned());
+    }
+    if names != expected {
+        return Err("Mailbox tool capabilities differ from credential scope");
+    }
+    Ok(
+        serde_json::json!({"tools":names,"workspace_id":scope.workspace_id,"service_id":scope.service_id,"credential_expires_ms":scope.expires_ms,"max_mailbox_messages":config.max_mailbox_messages}),
+    )
+}
+pub async fn doctor(config_path: &Path) -> std::process::ExitCode {
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        probe_mailbox(config_path),
+    )
+    .await
+    .unwrap_or(Err("Mailbox diagnostics timed out"));
+    let (ready, detail) = match result {
+        Ok(value) => (true, value),
+        Err(error) => (false, serde_json::json!({"error":error})),
+    };
+    println!(
+        "{}",
+        serde_json::json!({"schema_version":1,"scope":"local_mailbox","ready":ready,"native_execution":false,"remote_chatgpt":false,"checks":detail})
+    );
+    if ready {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
     }
 }

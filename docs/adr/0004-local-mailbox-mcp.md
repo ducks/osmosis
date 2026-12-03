@@ -30,6 +30,8 @@ The SDK can emit raw frames in debug diagnostics. The CLI's subscriber filters o
 
 ## Provisioning and verification
 
-Existing private state, registered services, workspace and read/message grants are prerequisites. General state/service provisioning still uses internal store APIs; this increment adds credential administration and serving, not a complete first-run wizard.
+Existing private state, registered services, workspace and read/message grants are prerequisites for issuance/serving. `bridge init --config FILE` now supplies atomic operator provisioning: it creates only new workspace/service identities and read/message grants, with no execution/artifact authority. Configuration supplies paths, identities and service names. An existing identity/root conflict rolls back the complete registration/grant set; rerunning setup cannot restore a revoked grant. Database migrations and private-directory creation occur before provisioning and may remain after a failed setup.
+
+`bridge doctor --config FILE` validates that configuration and performs a bounded real subprocess handshake/tool listing. Its readiness result is explicitly scoped to the local mailbox, not native execution or ChatGPT connectivity. The standalone `mailbox_roundtrip` example demonstrates CLI provisioning and two real SDK clients; its settings are external JSON configuration.
 
 Tests use real SDK clients over duplex streams and a real `bridge` subprocess over OS pipes. They cover typed tool discovery/calls, persisted message exchange, attribution, retries, scope rejection, expired/revoked credentials, live revocation, private token files, malformed/oversized frames and log redaction. Native Codex and ChatGPT acceptance remain unverified.

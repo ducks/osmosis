@@ -1,0 +1,90 @@
+//! Atomic, operator-only mailbox provisioning. No execution or artifact grants.
+use crate::{Store, StoreError};
+use bridge_core::workspace::WorkspaceRoot;
+use bridge_protocol::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailboxService {
+    pub id: ServiceId,
+    pub name: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailboxSetup {
+    pub owner: PrincipalId,
+    pub workspace_id: WorkspaceId,
+    pub services: Vec<MailboxService>,
+}
+impl MailboxSetup {
+    pub fn validate(&self) -> Result<(), BridgeError> {
+        if self.services.is_empty() || self.services.len() > 32 {
+            return Err(BridgeError::invalid("Setup requires 1 to 32 services"));
+        }
+        let mut ids = BTreeSet::new();
+        for service in &self.services {
+            if !ids.insert(service.id)
+                || service.name.trim().is_empty()
+                || service.name.len() > 128
+                || service.name.chars().any(char::is_control)
+            {
+                return Err(BridgeError::invalid("Invalid or duplicate mailbox service"));
+            }
+        }
+        Ok(())
+    }
+}
+impl Store {
+    /// All IDs and roots must be new. Repeating setup cannot restore revoked grants
+    /// or replace an existing service/root. Any conflict rolls back the whole set.
+    pub async fn initialize_mailboxes(
+        &self,
+        setup: &MailboxSetup,
+        root: &WorkspaceRoot,
+        now: i64,
+    ) -> Result<(), StoreError> {
+        setup.validate()?;
+        if now < 0 {
+            return Err(BridgeError::invalid("Invalid timestamp").into());
+        }
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let identity = root.identity();
+        sqlx::query(
+            "INSERT INTO workspaces(id,owner,root_path,root_device,root_inode) VALUES (?,?,?,?,?)",
+        )
+        .bind(setup.workspace_id.to_string())
+        .bind(setup.owner.to_string())
+        .bind(&identity.path)
+        .bind(&identity.device)
+        .bind(&identity.inode)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("INSERT INTO permission_audit(owner,workspace_id,action,timestamp_ms) VALUES (?,?,'workspace_configured',?)")
+            .bind(setup.owner.to_string()).bind(setup.workspace_id.to_string()).bind(now).execute(&mut *tx).await?;
+        for service in &setup.services {
+            let document = Service {
+                id: service.id,
+                owner: setup.owner,
+                name: service.name.clone(),
+                kind: ServiceKind::Service,
+                capabilities: Capabilities::default(),
+            };
+            sqlx::query("INSERT INTO services(id,owner,document) VALUES (?,?,?)")
+                .bind(service.id.to_string())
+                .bind(setup.owner.to_string())
+                .bind(serde_json::to_string(&document)?)
+                .execute(&mut *tx)
+                .await?;
+            for permission in ["read", "message"] {
+                sqlx::query("INSERT INTO workspace_grants(workspace_id,owner,service_id,permission) VALUES (?,?,?,?)")
+                    .bind(setup.workspace_id.to_string()).bind(setup.owner.to_string()).bind(service.id.to_string()).bind(permission).execute(&mut *tx).await?;
+                sqlx::query("INSERT INTO permission_audit(owner,workspace_id,service_id,action,permission,timestamp_ms) VALUES (?,?,?,'grant_added',?,?)")
+                    .bind(setup.owner.to_string()).bind(setup.workspace_id.to_string()).bind(service.id.to_string()).bind(permission).bind(now).execute(&mut *tx).await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+}

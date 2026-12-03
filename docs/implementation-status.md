@@ -88,7 +88,16 @@ Seven mailbox integration tests and one CLI integration test cover restart recov
 
 Four credential integration tests, a real two-client SDK exchange, and a real CLI subprocess/OS-pipe MCP exchange cover the new boundary. Tests include live revocation, role restrictions, rotation/restart, private token files, malformed/oversized frames and trace-log redaction. All 59 workspace tests, formatting, strict Clippy and release compilation passed. The migration upgrade/rollback test includes migration 0005.
 
-The stdio subprocess exchange is real MCP and SQLite, not a model execution fixture. It does not claim native Codex execution, a ChatGPT tool invocation, or the original end-to-end MVP. State/service/workspace provisioning remains an internal API prerequisite. See ADR 0004.
+The stdio subprocess exchange is real MCP and SQLite, not a model execution fixture. It does not claim native Codex execution, a ChatGPT tool invocation, or the original end-to-end MVP. State/service/workspace provisioning remained an internal API prerequisite at this increment; the next increment below adds the CLI flow. See ADR 0004.
+
+## Fresh setup and reproducible demonstration increment
+
+- `bridge init --config FILE` creates a new workspace, up to 32 named service registrations and read/message grants in one SQLite transaction. Existing identities/roots conflict rather than being overwritten; no execute/artifact grants are created. Missing state directories are private, and existing public directories are rejected without changing permissions.
+- Setup is externally configured and paths resolve relative to the configuration file. Invalid, duplicate or oversized service definitions fail validation. A conflict midway through registration rolls back services, workspace, grants and permission audit entries.
+- `bridge doctor --config FILE` checks private files, credential scope/expiry/revocation, grants, quota and actual MCP subprocess initialization/tool discovery. It has a 15-second overall deadline. Successful readiness is explicitly scoped to `local_mailbox`; native execution and remote ChatGPT remain false.
+- The standalone `mailbox_roundtrip` example provisions everything through CLI commands and uses real SDK clients over process pipes. It demonstrated message persistence after sender shutdown, source attribution, and revocation on an open reader connection. Both demo credentials are revoked on success. Names, text, lifetime and quota are external configuration.
+
+All 62 tests, formatting, strict Clippy and the release build passed. The standalone demonstration also passed outside the test harness. See [recorded run](research/2026-12-03-local-mailbox-demo.md). No native model or ChatGPT was invoked.
 
 ## Next implementation work
 

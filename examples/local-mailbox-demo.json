@@ -1,0 +1,7 @@
+{
+  "source_name": "Writer",
+  "recipient_name": "Reviewer",
+  "message": "Please review the proposed parser interface.",
+  "credential_lifetime_seconds": 3600,
+  "max_mailbox_messages": 100
+}
