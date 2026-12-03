@@ -69,8 +69,9 @@ request!(GetTaskResult {
 });
 request!(CancelTask { task_id: TaskId });
 // Sender, timestamp, delivery status and IDs are assigned from authenticated context.
-request!(SendMessage { recipient: ServiceId, correlation_id: CorrelationId, session_id: Option<SessionId>, task_id: Option<TaskId>, parent_message_id: Option<MessageId>, body: MessagePayload, artifacts: Vec<ArtifactId>, idempotency_key: String });
+request!(SendMessage { workspace_id: WorkspaceId, recipient: ServiceId, correlation_id: CorrelationId, session_id: Option<SessionId>, task_id: Option<TaskId>, parent_message_id: Option<MessageId>, body: MessagePayload, artifacts: Vec<ArtifactId>, idempotency_key: String });
 request!(ReadMessages {
+    workspace_id: WorkspaceId,
     recipient: ServiceId,
     page: Pagination
 });

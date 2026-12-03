@@ -211,6 +211,7 @@ pub enum DeliveryStatus {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Message {
+    pub workspace_id: WorkspaceId,
     pub schema_version: u32,
     pub id: MessageId,
     pub correlation_id: CorrelationId,

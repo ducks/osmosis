@@ -6,7 +6,7 @@ Discuss a project in ChatGPT, send a deliberate context handoff to a Codex threa
 
 ## Current status
 
-The first implementation increment provides a seven-crate Rust workspace, service-neutral protocol types, adapter contracts, deterministic fixtures, SQLite service/session mappings, durable task lifecycle primitives, explicit workspace grants, immutable artifact snapshots, and a design-time MCP schema catalog. It does **not** yet execute tasks or serve MCP. The Codex adapter reports its execution capabilities as unsupported until native authorization and approvals are integrated.
+The first implementation increment provides a seven-crate Rust workspace, service-neutral protocol types, adapter contracts, deterministic fixtures, SQLite service/session mappings, durable task lifecycle primitives, explicit workspace grants, immutable artifact snapshots, a persistent mailbox, and a design-time MCP schema catalog. It does **not** yet execute tasks or serve MCP. The Codex adapter reports its execution capabilities as unsupported until native authorization and approvals are integrated.
 
 `bridge schema` exports the fourteen planned tools with `operational: false`. `bridge doctor` checks the Codex executable version. Add `--native --workspace PATH` to opt into an app-server handshake, policy assessment and a scoped thread-list probe. The read-only client is pinned to Codex 0.173.0; other versions fail closed. Overall readiness remains false (exit code 1). Neither probe submits prompts or establishes execution readiness.
 
@@ -38,15 +38,29 @@ nix --extra-experimental-features 'nix-command flakes' develop
 | --- | --- |
 | `bridge-protocol` | Typed IDs, context bundles, messages, task states, artifact metadata, request schemas and input bounds |
 | `bridge-core` | Harness-independent adapter boundary and authenticated actor context |
-| `bridge-store` | SQLite migrations, grants, durable task receipts/recovery, and artifact snapshots |
+| `bridge-store` | SQLite migrations, grants, task recovery, artifact snapshots and persistent mailboxes |
 | `bridge-mcp` | Planned typed MCP tool descriptors; no listener or handlers yet |
-| `bridge-cli` | Schema export and partial diagnostic command |
+| `bridge-cli` | Schema export, native diagnostics and local mailbox inspection |
 | `bridge-adapter-codex` | Version-pinned read-only app-server client, approval codecs and diagnostic policy assessment |
 | `bridge-testkit` | Deterministic session discovery and non-agent service fixtures |
 
 The bridge will own routing, authorization and receipts. Native harnesses retain execution, tools, instructions and history. Capabilities describe support, not permission. Caller-supplied messages cannot supply an authenticated sender or authorize execution.
 
-SQLite stores registrations, native session mappings, task submissions/results, cancellation intent and task audit events. Atomic idempotent submission, bounded dispatch claims, per-session reservations and restart reconciliation are implemented as internal worker primitives. No worker calls a native adapter yet. The store requires a private, operator-authorized parent directory; it is not exposed through MCP. Explicit read/execute/artifact grants are enforced at storage boundaries and renewed at dispatch/retrieval. On Linux, artifact capture uses directory-relative safe opens and stores bounded snapshots in SQLite. Mailbox persistence, native sandbox verification, human approvals and OAuth are upcoming work. Do not deploy this development CLI as a bridge server.
+SQLite stores registrations, native session mappings, task submissions/results, cancellation intent and task audit events. Atomic idempotent submission, bounded dispatch claims, per-session reservations and restart reconciliation are implemented as internal worker primitives. No worker calls a native adapter yet. The store requires a private, operator-authorized parent directory; it is not exposed through MCP. Explicit read/execute/artifact grants are enforced at storage boundaries and renewed at dispatch/retrieval. On Linux, artifact capture uses directory-relative safe opens and stores bounded snapshots in SQLite. Mailbox storage and local inspection are implemented; service-bound credentials, native sandbox verification, human approvals and OAuth are upcoming work. Do not deploy this development CLI as a bridge server.
+
+## Local mailbox inspection
+
+With an existing private state database and configured workspace/service grants:
+
+```sh
+bridge messages list --state /private/state/bridge.sqlite \
+  --principal OWNER_UUID --workspace WORKSPACE_UUID --recipient SERVICE_UUID \
+  --limit 50
+```
+
+Use the returned `next_cursor` as `--cursor` to read the next page. Reads do not consume messages. `--principal` selects an owner scope for the trusted local operator; it is not authentication and must never be forwarded from an agent as proof of identity. The command opens the database through the store and may apply pending migrations. Mailbox provisioning and sending are currently internal APIs, not CLI or MCP operations.
+
+Messages require explicit workspace scope and read/message grants. They cannot start tasks or grant permissions. The internal runtime can configure the mailbox quota (default 1,000 messages per owner/workspace/recipient); full mailboxes reject new messages without eviction, while identical retries retain their original receipts. Retention/deletion and service credentials remain unimplemented. See [mailbox decisions](docs/adr/0003-persistent-mailbox.md).
 
 ## Plans and research
 

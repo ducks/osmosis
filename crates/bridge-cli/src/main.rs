@@ -15,6 +15,11 @@ struct Cli {
 enum Command {
     /// Export planned MCP schemas; these tools are not live handlers.
     Schema,
+    /// Inspect local operator-owned mailboxes; not a service credential interface.
+    Messages {
+        #[command(subcommand)]
+        command: MessageCommand,
+    },
     /// Probe Codex; optionally inspect app-server in an explicitly selected workspace.
     Doctor {
         #[arg(long, default_value = "codex")]
@@ -26,6 +31,25 @@ enum Command {
         workspace: Option<PathBuf>,
     },
 }
+#[derive(Subcommand)]
+enum MessageCommand {
+    /// Read persisted messages without consuming them. Existing private state required.
+    List {
+        #[arg(long)]
+        state: PathBuf,
+        /// Local owner scope, not authentication or delegated service identity.
+        #[arg(long)]
+        principal: String,
+        #[arg(long)]
+        workspace: String,
+        #[arg(long)]
+        recipient: String,
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+}
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     tracing_subscriber::fmt()
@@ -34,6 +58,29 @@ async fn main() -> std::process::ExitCode {
         .json()
         .init();
     match Cli::parse().command {
+        Command::Messages {
+            command:
+                MessageCommand::List {
+                    state,
+                    principal,
+                    workspace,
+                    recipient,
+                    limit,
+                    cursor,
+                },
+        } => match list_messages(state, principal, workspace, recipient, limit, cursor).await {
+            Ok(page) => {
+                println!(
+                    "{}",
+                    serde_json::to_string(&page).expect("serializable mailbox")
+                );
+                std::process::ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{}", serde_json::json!({"error":error}));
+                std::process::ExitCode::FAILURE
+            }
+        },
         Command::Schema => {
             println!("{}", serde_json::to_string_pretty(&serde_json::json!({ "schema_version": 1, "operational": false, "tools": bridge_mcp::planned_tools() })).expect("serializable catalog"));
             std::process::ExitCode::SUCCESS
@@ -99,4 +146,31 @@ async fn native_probe(
     let value = result?;
     cleanup?;
     Ok(value)
+}
+
+async fn list_messages(
+    state: PathBuf,
+    principal: String,
+    workspace: String,
+    recipient: String,
+    limit: u32,
+    cursor: Option<String>,
+) -> Result<bridge_protocol::Page<bridge_protocol::Message>, &'static str> {
+    let owner =
+        serde_json::from_value::<bridge_protocol::PrincipalId>(serde_json::json!(principal))
+            .map_err(|_| "Invalid principal ID")?;
+    let request: bridge_protocol::requests::ReadMessages = serde_json::from_value(serde_json::json!({"workspace_id":workspace,"recipient":recipient,"page":{"limit":limit,"cursor":cursor}})).map_err(|_| "Invalid mailbox scope")?;
+    request.page.validate().map_err(|_| "Invalid pagination")?;
+    if !state.is_file() {
+        return Err("Existing private state database required");
+    }
+    let store = bridge_store::Store::open(&state)
+        .await
+        .map_err(|_| "Cannot open private state database")?;
+    let result = store
+        .read_messages(owner, &request)
+        .await
+        .map_err(|_| "Mailbox is not accessible or request is invalid");
+    store.close().await;
+    result
 }

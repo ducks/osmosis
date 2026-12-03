@@ -1,5 +1,6 @@
 //! Internal persistence; callers still need workspace grants before importing native sessions.
 pub mod artifacts;
+pub mod messages;
 pub mod permissions;
 pub mod tasks;
 

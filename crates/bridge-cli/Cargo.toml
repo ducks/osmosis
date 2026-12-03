@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 bridge-protocol.workspace = true
 bridge-core.workspace = true
+bridge-store.workspace = true
 bridge-mcp.workspace = true
 bridge-adapter-codex.workspace = true
 clap.workspace = true
@@ -22,3 +23,6 @@ tracing-subscriber.workspace = true
 [[bin]]
 name = "bridge"
 path = "src/main.rs"
+
+[dev-dependencies]
+tempfile.workspace = true

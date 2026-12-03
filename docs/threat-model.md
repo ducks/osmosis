@@ -31,3 +31,7 @@ The bridge must not expose native `thread/shellCommand`, `command/exec`, `proces
 Audit submission, authorization outcome, native mapping, approval request/decision, cancellation, artifact export, and terminal state using principal, resource IDs, timestamps, policy version, and safe result codes. Local audit rows are not tamper-proof against the OS owner. Store required prompts/results as protected application data, not diagnostic logs; define retention and deletion behavior before release.
 
 Residual risks include erroneous authorized code changes, external tools with permissions broader than the filesystem sandbox, side effects completed before cancellation, user oversharing in context bundles, and changed native configuration between runs. Surface these in task results and validation evidence without claiming transaction rollback or perfect context fidelity.
+
+## Implemented mailbox boundary
+
+The internal mailbox now checks owner/workspace/recipient grants and resource lineage, rechecks referenced artifact grants on retrieval, and assigns the sender from trusted ingress. Messages remain inert data. SQLite transactions enforce retry identity and quotas. `bridge messages list` is local operator administration; its explicit principal is not a credential. Service-bound credentials, remote ingress authentication, retention/deletion and an actual Codex-to-ChatGPT mailbox workflow remain pending. See ADR 0003 and the implementation status for tested scope.

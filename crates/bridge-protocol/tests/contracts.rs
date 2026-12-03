@@ -32,6 +32,7 @@ fn context_rejects_unknown_versions_empty_objective_and_oversize() {
 #[test]
 fn caller_cannot_supply_sender_or_native_configuration() {
     let request = SendMessage {
+        workspace_id: WorkspaceId::new(),
         recipient: ServiceId::new(),
         correlation_id: CorrelationId::new(),
         session_id: None,
@@ -59,6 +60,7 @@ fn caller_cannot_supply_sender_or_native_configuration() {
 #[test]
 fn message_size_and_task_content_are_checked() {
     let mut request = SendMessage {
+        workspace_id: WorkspaceId::new(),
         recipient: ServiceId::new(),
         correlation_id: CorrelationId::new(),
         session_id: None,
@@ -139,6 +141,7 @@ fn messages_round_trip_without_elevating_decisions() {
     ];
     for body in payloads {
         let message = Message {
+            workspace_id: WorkspaceId::new(),
             schema_version: 1,
             id: MessageId::new(),
             correlation_id: CorrelationId::new(),

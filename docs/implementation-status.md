@@ -52,7 +52,7 @@ Recovery cannot correlate an unacknowledged native turn by guessing from prompt 
 - Artifact bytes and metadata are stored atomically in SQLite, with 10 MiB/file and 100 MiB/task limits, bounded ID-based retrieval, integrity checks and audit events. Source modifications and bridge restarts do not alter snapshots.
 - Unix state directories must be private; database symlinks and hard links are rejected before opening. Operator-owned configuration and filesystem ancestors remain trusted.
 
-All 36 tests, formatting, strict Clippy and the release build passed for this increment. See ADR 0002 for the storage decision. Native sandbox isolation remains unverified, and no permission grant enables the currently unsupported Codex execution adapter. Message grants are defined but mailbox persistence/operations are still pending.
+All 36 tests, formatting, strict Clippy and the release build passed for this increment. See ADR 0002 for the storage decision. Native sandbox isolation remains unverified, and no permission grant enables the currently unsupported Codex execution adapter. Mailbox operations were still pending at this increment; see the mailbox increment below.
 
 ## Read-only Codex client increment
 
@@ -67,12 +67,23 @@ All 45 tests, formatting, strict Clippy and the release build passed for this in
 
 The actual 0.173.0 app-server probe failed before initialization with a disconnected/startup error. Stderr is withheld to avoid exposing credentials or configuration. The earlier Phase 0 startup reported a read-only Codex state directory; this attempt does not independently establish the same cause. Native runtime compatibility and the real end-to-end workflow remain unverified. See [protocol validation](research/2026-12-02-native-client.md).
 
+## Persistent mailbox increment
+
+- Migration 0004 stores bounded messages, idempotency hashes and payload-free submission audit events atomically. Identical retries return the original ID/timestamp, including after restart; changed content conflicts.
+- Message envelopes and send/read requests now require `workspace_id`. This is a development-time contract change; regenerate clients from `bridge schema`. Sender identity comes from the trusted ingress principal, never from message content.
+- Workspace/recipient read and message grants are checked on send, retry and retrieval. Session/task references must exist, belong to the owner and match the workspace/session. Parent messages preserve correlation and session lineage. Artifact references, including those inside context bundles, require source and recipient artifact grants, checked again on retrieval.
+- Pull-only keyset pagination uses insertion order and does not consume messages. `available` means retrievable, not acknowledged by ChatGPT. Task and decision payloads cannot invoke adapters or change permissions.
+- Operator-configurable mailbox quota defaults to 1,000 messages per owner/workspace/recipient. Writes serialize quota checks with insertion; full mailboxes reject new content without eviction. Idempotent retries still succeed. All writers must use one consistent runtime quota configuration.
+- `bridge messages list` inspects existing local state with explicit principal/workspace/recipient scopes. It is an operator administration command, not a credential interface. Sending and provisioning remain internal APIs.
+
+Seven mailbox integration tests and one CLI integration test cover restart recovery, concurrent retries, quota races/configuration, grant revocation, lineage, artifact grants, and inert decision/task payloads. The CLI test reads a real SQLite database. All 53 workspace tests, formatting, strict Clippy and release compilation passed. Migration upgrade/rollback tests include the new migration. No native Codex or ChatGPT mailbox round trip is claimed.
+
 ## Next implementation work
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.
 2. Implement native policy verification and human approval handling before enabling Codex execution.
 3. Connect a bounded worker to the durable queue and the native app-server client, including exclusive runtime ownership, interruption and live reconciliation checks.
-4. Add mailbox persistence/credentials, authenticated MCP handlers and ChatGPT connectivity.
+4. Add service-bound mailbox credentials, authenticated MCP handlers and ChatGPT connectivity.
 5. Complete CLI administration and the real end-to-end acceptance run described in ARF.
 
-The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is no listener, native-executing task worker, mailbox persistence, OAuth implementation or native turn execution in these increments.
+The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is no listener, native-executing task worker, service credential issuer, OAuth implementation or native turn execution in these increments.
