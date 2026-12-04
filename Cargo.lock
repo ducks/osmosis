@@ -152,6 +152,7 @@ dependencies = [
 name = "bridge-cli"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bridge-adapter-codex",
  "bridge-core",
  "bridge-mcp",
@@ -162,6 +163,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "tracing",

@@ -439,3 +439,132 @@ async fn state_storage_rejects_public_directories_and_linked_databases() {
         Err(StoreError::Denied)
     ));
 }
+
+#[tokio::test]
+async fn completed_capture_attaches_atomically_deduplicates_and_preserves_prior_bytes() {
+    use bridge_store::tasks::Completion;
+    let f = Fixture::new().await;
+    f.prepare().await;
+    f.grant(Permission::Artifact, true).await;
+    let task = f.submit("capture-complete").await.task_id;
+    let path = f.temp.path().join("workspace/result.txt");
+    fs::write(&path, b"first snapshot").unwrap();
+    assert!(
+        f.store
+            .capture_completed_artifact(f.owner, task, Path::new("result.txt"), 3)
+            .await
+            .is_err()
+    );
+    assert!(
+        f.store
+            .list_artifacts(f.owner, task, None, 100)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let dispatch = f
+        .store
+        .claim_next(4, TaskLimits::default())
+        .await
+        .unwrap()
+        .unwrap();
+    f.store
+        .acknowledge_dispatch(f.owner, task, &dispatch.token, "turn", 5)
+        .await
+        .unwrap();
+    f.store
+        .complete(
+            f.owner,
+            task,
+            &dispatch.token,
+            "turn",
+            Completion::Succeeded {
+                summary: "done".into(),
+                artifacts: vec![],
+                changes: vec![],
+                changes_complete: false,
+            },
+            6,
+        )
+        .await
+        .unwrap();
+    let first = f
+        .store
+        .capture_completed_artifact(f.owner, task, Path::new("result.txt"), 7)
+        .await
+        .unwrap();
+    let retry = f
+        .store
+        .capture_completed_artifact(f.owner, task, Path::new("result.txt"), 8)
+        .await
+        .unwrap();
+    assert_eq!(first.id, retry.id);
+    fs::write(&path, b"second snapshot").unwrap();
+    let second = f
+        .store
+        .capture_completed_artifact(f.owner, task, Path::new("result.txt"), 9)
+        .await
+        .unwrap();
+    assert_ne!(first.id, second.id);
+    let record = f.store.task(f.owner, task).await.unwrap().unwrap();
+    match record.result.unwrap() {
+        TaskResult::Complete {
+            artifacts,
+            summary,
+            changes_complete,
+            ..
+        } => {
+            assert_eq!(artifacts, vec![first.id, second.id]);
+            assert_eq!(summary, "done");
+            assert!(!changes_complete);
+        }
+        _ => panic!("missing result"),
+    }
+    let bytes = f
+        .store
+        .get_artifact(
+            f.owner,
+            &GetArtifact {
+                artifact_id: first.id,
+                offset: 0,
+                length: 100,
+            },
+            10,
+        )
+        .await
+        .unwrap();
+    assert_eq!(STANDARD.decode(bytes.base64).unwrap(), b"first snapshot");
+    assert!(
+        f.store
+            .capture_completed_artifact(PrincipalId::new(), task, Path::new("result.txt"), 11)
+            .await
+            .is_err()
+    );
+    assert!(
+        f.store
+            .capture_completed_artifact(f.owner, task, Path::new("../state.sqlite"), 11)
+            .await
+            .is_err()
+    );
+    f.grant(Permission::Artifact, false).await;
+    assert!(
+        f.store
+            .capture_completed_artifact(f.owner, task, Path::new("result.txt"), 12)
+            .await
+            .is_err()
+    );
+    assert!(
+        f.store
+            .get_artifact(
+                f.owner,
+                &GetArtifact {
+                    artifact_id: first.id,
+                    offset: 0,
+                    length: 100
+                },
+                12
+            )
+            .await
+            .is_err()
+    );
+}

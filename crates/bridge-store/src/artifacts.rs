@@ -31,6 +31,29 @@ impl Store {
         relative: &Path,
         now: i64,
     ) -> Result<Artifact> {
+        self.capture_snapshot(owner, task, relative, now, false)
+            .await
+    }
+    /// Explicit operator capture after success. Snapshot and result references commit together.
+    /// This associates bytes with a task; it does not prove the task created those bytes.
+    pub async fn capture_completed_artifact(
+        &self,
+        owner: PrincipalId,
+        task: TaskId,
+        relative: &Path,
+        now: i64,
+    ) -> Result<Artifact> {
+        self.capture_snapshot(owner, task, relative, now, true)
+            .await
+    }
+    async fn capture_snapshot(
+        &self,
+        owner: PrincipalId,
+        task: TaskId,
+        relative: &Path,
+        now: i64,
+        attach: bool,
+    ) -> Result<Artifact> {
         if now < 0 {
             return Err(BridgeError::invalid("Invalid timestamp").into());
         }
@@ -42,6 +65,27 @@ impl Store {
                 .fetch_optional(&mut *tx)
                 .await?
                 .ok_or(StoreError::Denied)?;
+        let mut result: Option<TaskResult> = if attach {
+            let row = sqlx::query("SELECT state,result_json FROM tasks WHERE id=? AND owner=?")
+                .bind(task.to_string())
+                .bind(owner.to_string())
+                .fetch_one(&mut *tx)
+                .await?;
+            if row.get::<String, _>("state") != "succeeded" {
+                return Err(BridgeError::new(
+                    ErrorCode::InvalidTransition,
+                    "Artifacts can be attached only to successful tasks",
+                )
+                .into());
+            }
+            let result: TaskResult = serde_json::from_str(row.try_get("result_json")?)?;
+            if !matches!(result, TaskResult::Complete { .. }) {
+                return Err(StoreError::Denied);
+            }
+            Some(result)
+        } else {
+            None
+        };
         let identity =
             authorize_session(&mut tx, owner, parse(session)?, Permission::Artifact).await?;
         let root = WorkspaceRoot::open(Path::new(&identity.path))?;
@@ -49,17 +93,27 @@ impl Store {
             return Err(StoreError::Denied);
         }
         let bytes = root.snapshot(relative)?;
-        let total: i64 =
-            sqlx::query_scalar("SELECT COALESCE(SUM(size),0) FROM artifacts WHERE task_id=?")
-                .bind(task.to_string())
-                .fetch_one(&mut *tx)
-                .await?;
-        if total + bytes.len() as i64 > MAX_TASK_ARTIFACT_BYTES {
-            return Err(BridgeError::invalid("Task artifact quota exceeded").into());
-        }
         let name = relative.to_str().ok_or(StoreError::Denied)?;
         if name.len() > 4096 || name.chars().any(char::is_control) {
             return Err(StoreError::Denied);
+        }
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        if attach
+            && let Some(row) = sqlx::query("SELECT id,task_id,name,media_type,size,sha256 FROM artifacts WHERE task_id=? AND owner=? AND name=? AND sha256=? ORDER BY id LIMIT 1")
+                .bind(task.to_string()).bind(owner.to_string()).bind(name).bind(&digest).fetch_optional(&mut *tx).await?
+        {
+            let artifact = metadata(&row)?;
+            attach_result(&mut tx, task, result.as_mut(), artifact.id, now).await?;
+            tx.commit().await?;
+            return Ok(artifact);
+        }
+        let (total, count): (i64, i64) =
+            sqlx::query_as("SELECT COALESCE(SUM(size),0),COUNT(*) FROM artifacts WHERE task_id=?")
+                .bind(task.to_string())
+                .fetch_one(&mut *tx)
+                .await?;
+        if total + bytes.len() as i64 > MAX_TASK_ARTIFACT_BYTES || count >= 1000 {
+            return Err(BridgeError::invalid("Task artifact quota exceeded").into());
         }
         let artifact = Artifact {
             id: ArtifactId::new(),
@@ -67,12 +121,13 @@ impl Store {
             name: name.into(),
             media_type: "application/octet-stream".into(),
             size: bytes.len() as u64,
-            sha256: format!("{:x}", Sha256::digest(&bytes)),
+            sha256: digest,
         };
         sqlx::query("INSERT INTO artifacts(id,task_id,owner,name,media_type,size,sha256,bytes) VALUES (?,?,?,?,?,?,?,?)")
             .bind(artifact.id.to_string()).bind(task.to_string()).bind(owner.to_string()).bind(&artifact.name).bind(&artifact.media_type).bind(artifact.size as i64).bind(&artifact.sha256).bind(bytes).execute(&mut *tx).await?;
         sqlx::query("INSERT INTO audit_events(task_id,owner,action,state,timestamp_ms) SELECT id,owner,'artifact_captured',state,? FROM tasks WHERE id=?")
             .bind(now).bind(task.to_string()).execute(&mut *tx).await?;
+        attach_result(&mut tx, task, result.as_mut(), artifact.id, now).await?;
         tx.commit().await?;
         Ok(artifact)
     }
@@ -147,4 +202,31 @@ impl Store {
         tx.commit().await?;
         Ok(result)
     }
+}
+
+async fn attach_result(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    task: TaskId,
+    result: Option<&mut TaskResult>,
+    id: ArtifactId,
+    now: i64,
+) -> Result<()> {
+    if let Some(result) = result {
+        let TaskResult::Complete { artifacts, .. } = result else {
+            return Err(StoreError::Denied);
+        };
+        if artifacts.contains(&id) {
+            return Ok(());
+        }
+        artifacts.push(id);
+        validate_size(result, 1024 * 1024)?;
+        sqlx::query("UPDATE tasks SET result_json=? WHERE id=?")
+            .bind(serde_json::to_string(result)?)
+            .bind(task.to_string())
+            .execute(&mut **tx)
+            .await?;
+        sqlx::query("INSERT INTO audit_events(task_id,owner,action,state,timestamp_ms) SELECT id,owner,'artifact_attached',state,? FROM tasks WHERE id=?")
+            .bind(now).bind(task.to_string()).execute(&mut **tx).await?;
+    }
+    Ok(())
 }

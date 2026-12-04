@@ -67,7 +67,20 @@ bridge local inspect --config /path/to/local-agent.json --task TASK_UUID
 
 Submission returns without native execution. Deadlines include queue time. Existing tasks are never automatically replayed. `local cancel` persists interruption intent; `local reconcile` looks for exact native terminal evidence after a lost connection. See [the complete local workflow](examples/local-native-tasks.md) and [real continuity evidence](docs/research/2026-12-04-local-native-runtime.md).
 
-The explicit `local_operator_native_permissions` scope trusts the host operator and retains Codex's native permissions. It does not promise to restrict all native reads/external tools to the project. No local execution command is exposed through MCP or mailbox credentials. Native artifact/diff collection is still pending; task results report changes incomplete.
+The explicit `local_operator_native_permissions` scope trusts the host operator and retains Codex's native permissions. It does not promise to restrict all native reads/external tools to the project. No local execution command is exposed through MCP or mailbox credentials. Explicit artifact capture/download is available through `bridge artifacts`; automatic native artifact/diff discovery remains pending and task results report changes incomplete.
+
+## Local artifact retrieval
+
+Explicitly grant artifact access, then capture selected workspace-relative files from a successful task:
+
+```sh
+bridge artifacts set-permission --state STATE --principal OWNER --workspace WORKSPACE --service SERVICE --enabled true
+bridge artifacts capture --state STATE --principal OWNER --task TASK --path relative/output.txt
+bridge artifacts list --state STATE --principal OWNER --task TASK
+bridge artifacts get --state STATE --principal OWNER --id ARTIFACT --out /path/to/new-file
+```
+
+Capture atomically adds the immutable snapshot ID to the task result. It does not claim the task generated the file. Downloads verify the digest and never overwrite existing output. Access is checked again on each operation. See [the artifact workflow](examples/local-artifacts.md) for bounds, pagination and revocation.
 
 ## Local mailbox inspection
 

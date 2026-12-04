@@ -1,4 +1,5 @@
 mod approvals;
+mod artifacts;
 mod local;
 mod mailbox;
 use clap::{Parser, Subcommand};
@@ -17,6 +18,11 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Explicit local artifact grants, snapshots and retrieval.
+    Artifacts {
+        #[command(subcommand)]
+        command: artifacts::ArtifactCommand,
+    },
     /// Local operator native execution; never exposed through MCP.
     Local {
         #[command(subcommand)]
@@ -100,6 +106,7 @@ async fn main() -> std::process::ExitCode {
         )
         .init();
     match Cli::parse().command {
+        Command::Artifacts { command } => mailbox::report(artifacts::run(command).await),
         Command::Local { command } => mailbox::report(local::run(command).await),
         Command::Approvals { command } => mailbox::report(approvals::run(command).await),
         Command::Init { config } => mailbox::report(mailbox::initialize(&config).await),

@@ -23,3 +23,9 @@ These filesystem controls protect bridge exports. They do not restrict what a na
 ## Evidence
 
 Tests cover root replacement, symlink-swap races, traversal, hard links, FIFOs, public state directories, database links, source changes, restart persistence, revoked and foreign-owner access, artifact quotas, bounds and digest tampering. Linux is the tested platform. No native agent execution or ChatGPT integration is claimed by these tests.
+
+## Local capture and retrieval implementation
+
+The local CLI now offers explicit artifact grants, successful-task capture, listing and verified download. Snapshot bytes and successful task result references commit together. Exact task/path/content retries reuse the existing artifact; changed content creates a new immutable version. Captures are bounded to 1,000 snapshots per task as well as the existing byte limits.
+
+This records an operator-selected snapshot at capture time, not proof of native generation. Result summaries and change-completeness claims remain unchanged. Downloads reauthorize each chunk, verify the assembled digest and publish a private file without overwriting an existing destination. Automatic native discovery and remote handlers remain pending. See `examples/local-artifacts.md`.

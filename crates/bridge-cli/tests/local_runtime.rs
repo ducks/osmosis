@@ -98,6 +98,131 @@ async fn operator_cli_runs_persistent_same_session_followups_without_native_over
         );
         previous = Some(receipt["task_id"].clone());
     }
+    // Use the real CLI and store to attach and download an explicit snapshot.
+    let task = previous.as_ref().unwrap().as_str().unwrap();
+    let state_path = dir.path().join("state.sqlite");
+    let state = state_path.to_str().unwrap();
+    let owner_text = owner.to_string();
+    let payload = vec![42u8; 300_000];
+    std::fs::write(dir.path().join("result.bin"), &payload).unwrap();
+    let capture = [
+        "artifacts",
+        "capture",
+        "--state",
+        state,
+        "--principal",
+        &owner_text,
+        "--task",
+        task,
+        "--path",
+        "result.bin",
+    ];
+    assert!(!invoke(&capture).status.success());
+    ok(&[
+        "artifacts",
+        "set-permission",
+        "--state",
+        state,
+        "--principal",
+        &owner_text,
+        "--workspace",
+        &workspace.to_string(),
+        "--service",
+        &service.to_string(),
+        "--enabled",
+        "true",
+    ]);
+    let artifact = ok(&capture)[0].clone();
+    assert_eq!(ok(&capture)[0]["id"], artifact["id"]);
+    let list = ok(&[
+        "artifacts",
+        "list",
+        "--state",
+        state,
+        "--principal",
+        &owner_text,
+        "--task",
+        task,
+    ]);
+    assert_eq!(list[0]["items"].as_array().unwrap().len(), 1);
+    let out = dir.path().join("download.bin");
+    let out_text = out.to_str().unwrap();
+    let get = [
+        "artifacts",
+        "get",
+        "--state",
+        state,
+        "--principal",
+        &owner_text,
+        "--id",
+        artifact["id"].as_str().unwrap(),
+        "--out",
+        out_text,
+    ];
+    ok(&get);
+    assert_eq!(std::fs::read(&out).unwrap(), payload);
+    assert_eq!(
+        std::fs::metadata(&out).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert!(!invoke(&get).status.success());
+    assert_eq!(std::fs::read(&out).unwrap(), payload);
+    let output_link = dir.path().join("output-link.bin");
+    std::os::unix::fs::symlink(&out, &output_link).unwrap();
+    assert!(
+        !invoke(&[
+            "artifacts",
+            "get",
+            "--state",
+            state,
+            "--principal",
+            &owner_text,
+            "--id",
+            artifact["id"].as_str().unwrap(),
+            "--out",
+            output_link.to_str().unwrap()
+        ])
+        .status
+        .success()
+    );
+    assert_eq!(std::fs::read(&out).unwrap(), payload);
+    let symlink = dir.path().join("link.bin");
+    std::os::unix::fs::symlink(dir.path().join("result.bin"), &symlink).unwrap();
+    assert!(
+        !invoke(&[
+            "artifacts",
+            "capture",
+            "--state",
+            state,
+            "--principal",
+            &owner_text,
+            "--task",
+            task,
+            "--path",
+            "link.bin"
+        ])
+        .status
+        .success()
+    );
+    ok(&[
+        "artifacts",
+        "set-permission",
+        "--state",
+        state,
+        "--principal",
+        &owner_text,
+        "--workspace",
+        &workspace.to_string(),
+        "--service",
+        &service.to_string(),
+        "--enabled",
+        "false",
+    ]);
+    std::fs::remove_file(&out).unwrap();
+    assert!(!invoke(&get).status.success());
+    assert!(!out.exists());
+    let result = ok(&["local", "inspect", "--config", config, "--task", task]);
+    assert_eq!(result[0]["result"]["artifacts"][0], artifact["id"]);
     let store = bridge_store::Store::open(&dir.path().join("state.sqlite"))
         .await
         .unwrap();

@@ -41,4 +41,4 @@ After a lost connection/restart, the task remains reserved for reconciliation:
 bridge local reconcile --config /path/to/local-agent.json --task TASK_UUID
 ```
 
-This checks a bounded native history window for the exact recorded turn. It never matches by prompt/timestamp, fabricates completion, or resubmits a task. Missing native identity, missing terminal evidence, or unsupported history keeps the uncertainty unresolved. Results currently report `changes_complete: false`; native artifacts/diff collection is still pending. ChatGPT HTTP/OAuth and remote task tools remain unavailable.
+This checks a bounded native history window for the exact recorded turn. It never matches by prompt/timestamp, fabricates completion, or resubmits a task. Missing native identity, missing terminal evidence, or unsupported history keeps the uncertainty unresolved. Results currently report `changes_complete: false`; automatic native artifact/diff discovery is still pending. Explicit snapshots can be attached and downloaded through the [artifact workflow](local-artifacts.md). ChatGPT HTTP/OAuth and remote task tools remain unavailable.
