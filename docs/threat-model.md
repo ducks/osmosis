@@ -34,7 +34,7 @@ Residual risks include erroneous authorized code changes, external tools with pe
 
 ## Implemented mailbox boundary
 
-The internal mailbox now checks owner/workspace/recipient grants and resource lineage, rechecks referenced artifact grants on retrieval, and assigns the sender from trusted ingress. Messages remain inert data. SQLite transactions enforce retry identity and quotas. `bridge messages list` is local operator administration; its explicit principal is not a credential. Service-bound local mailbox credentials and stdio MCP are now implemented (ADR 0004), with per-operation checks and tested live revocation. Remote ingress authentication, retention/deletion and an actual Codex-to-ChatGPT mailbox workflow remain pending. See ADR 0003 and the implementation status for tested scope.
+The internal mailbox now checks owner/workspace/recipient grants and resource lineage, rechecks referenced artifact grants on retrieval, and assigns the sender from trusted ingress. Messages remain inert data. SQLite transactions enforce retry identity and quotas. `bridge messages list` is local operator administration; its explicit principal is not a credential. Service-bound local mailbox credentials and stdio MCP are now implemented (ADR 0004), with per-operation checks and tested live revocation. Authenticated loopback HTTP ingress is implemented with external OAuth introspection (ADR 0007). Live provider/tunnel validation, retention/deletion and an actual Codex-to-ChatGPT mailbox workflow remain pending. See ADR 0003 and the implementation status for tested scope.
 
 ## Local native-review queue
 

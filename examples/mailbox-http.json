@@ -1,0 +1,19 @@
+{
+  "state": "state.sqlite",
+  "credential_file": "chatgpt-mailbox.secret",
+  "introspection_secret_file": "oauth-introspection.secret",
+  "listen": "127.0.0.1:8787",
+  "max_mailbox_messages": 1000,
+  "http": {
+    "allowed_hosts": ["127.0.0.1:8787"],
+    "allowed_origins": [],
+    "oauth": {
+      "issuer": "https://issuer.example",
+      "resource": "https://bridge.example/mcp",
+      "introspection_endpoint": "https://issuer.example/introspect",
+      "introspection_client_id": "osmosis-resource-server",
+      "allowed_subject": "replace-with-your-provider-subject",
+      "required_scopes": ["osmosis.mailbox"]
+    }
+  }
+}

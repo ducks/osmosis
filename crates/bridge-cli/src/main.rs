@@ -35,10 +35,12 @@ enum Command {
         #[arg(long)]
         config: PathBuf,
     },
-    /// Run the local mailbox MCP server. Does not open an HTTP listener.
+    /// Run the mailbox MCP server over stdio or authenticated loopback HTTP.
     Serve {
-        #[arg(long, required = true)]
+        #[arg(long, required_unless_present = "http", conflicts_with = "http")]
         stdio: bool,
+        #[arg(long)]
+        http: bool,
         #[arg(long)]
         config: PathBuf,
     },
@@ -110,7 +112,11 @@ async fn main() -> std::process::ExitCode {
         Command::Local { command } => mailbox::report(local::run(command).await),
         Command::Approvals { command } => mailbox::report(approvals::run(command).await),
         Command::Init { config } => mailbox::report(mailbox::initialize(&config).await),
-        Command::Serve { config, .. } => mailbox::report(mailbox::serve(&config).await),
+        Command::Serve { config, http, .. } => mailbox::report(if http {
+            mailbox::serve_http(&config).await
+        } else {
+            mailbox::serve(&config).await
+        }),
         Command::Credentials { command } => mailbox::report(mailbox::credentials(command).await),
         Command::Messages {
             command:

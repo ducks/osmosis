@@ -10,7 +10,7 @@ workspace = true
 
 [dependencies]
 bridge-protocol.workspace = true
-rmcp.workspace = true
+rmcp = { workspace = true, features = ["transport-streamable-http-server"] }
 serde_json.workspace = true
 schemars.workspace = true
 bridge-store.workspace = true
@@ -18,8 +18,13 @@ serde.workspace = true
 tokio.workspace = true
 futures.workspace = true
 tokio-util.workspace = true
+axum.workspace = true
+oauth2.workspace = true
+reqwest.workspace = true
+http.workspace = true
 
 [dev-dependencies]
+tower.workspace = true
 rmcp = { workspace = true, features = ["client"] }
 bridge-core.workspace = true
 tempfile.workspace = true

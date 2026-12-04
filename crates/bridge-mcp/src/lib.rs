@@ -1,4 +1,5 @@
 //! Planned full catalog and a credential-scoped local mailbox MCP server.
+pub mod http;
 pub mod mailbox;
 use bridge_protocol::{requests::*, *};
 use rmcp::model::{Tool, ToolAnnotations};

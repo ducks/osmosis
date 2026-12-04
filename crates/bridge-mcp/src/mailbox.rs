@@ -1,4 +1,4 @@
-//! Local stdio MCP, not the ChatGPT Streamable HTTP/OAuth endpoint.
+//! Credential-scoped mailbox handlers shared by stdio and authenticated HTTP.
 use bridge_protocol::{
     BridgeError, ErrorCode,
     requests::{ReadMessages, SendMessage},
@@ -19,11 +19,13 @@ use tokio::{
 use tokio_util::codec::{FramedRead, FramedWrite};
 
 /// Deliberately not Debug: this handler holds a credential for one connection.
+#[derive(Clone)]
 pub struct MailboxServer {
     store: Arc<Store>,
     token: String,
     limits: MailboxLimits,
-    active: Semaphore,
+    active: Arc<Semaphore>,
+    oauth_scopes: Option<Vec<String>>,
 }
 pub fn now_ms() -> Result<i64, BridgeError> {
     let value = SystemTime::now()
@@ -65,8 +67,13 @@ impl MailboxServer {
             store,
             token,
             limits,
-            active: Semaphore::new(8),
+            active: Arc::new(Semaphore::new(8)),
+            oauth_scopes: None,
         })
+    }
+    pub(crate) fn with_oauth_scopes(mut self, scopes: Vec<String>) -> Self {
+        self.oauth_scopes = Some(scopes);
+        self
     }
     async fn tools(&self) -> Result<Vec<Tool>, BridgeError> {
         let scope = self
@@ -80,6 +87,15 @@ impl MailboxServer {
                 "send_message" => scope.send_to.is_some(),
                 "read_messages" => scope.can_read,
                 _ => false,
+            })
+            .map(|mut tool| {
+                if let Some(scopes) = &self.oauth_scopes {
+                    tool.meta = serde_json::from_value(
+                        serde_json::json!({"securitySchemes":[{"type":"oauth2","scopes":scopes}]}),
+                    )
+                    .ok();
+                }
+                tool
             })
             .collect())
     }

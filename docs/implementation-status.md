@@ -158,4 +158,11 @@ Validation: 84 workspace tests passed, with the local CLI test rerun after addin
 4. Add authenticated HTTP/OAuth handlers for the remaining tools and ChatGPT connectivity.
 5. Complete CLI administration and the real end-to-end acceptance run described in ARF.
 
-The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is now a local operator native task worker with real turn/resume evidence. HTTP/OAuth and MCP execution handlers remain unavailable. The credential-scoped stdio mailbox server and issuer remain separate from local execution authority.
+The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is now a local operator native task worker with real turn/resume evidence. Authenticated loopback HTTP/OAuth mailbox handlers are implemented (ADR 0007); live provider/tunnel/ChatGPT validation and MCP execution handlers remain unavailable. The credential-scoped stdio mailbox server and issuer remain separate from local execution authority.
+
+
+## Authenticated mailbox HTTP (2026-12-04)
+
+`bridge serve --http --config FILE` exposes the existing scoped mailbox over stateless Streamable HTTP. An external RFC 7662 provider must validate the configured issuer, subject, resource audience, lifetime and scopes. The application does not issue OAuth tokens. The CLI permits only loopback binding; remote connectivity requires the documented secure tunnel or HTTPS proxy setup.
+
+The router tests exercise real rmcp and SQLite with a simulated verifier, including discovery/challenges, token failures, Host/Origin and body bounds, tool metadata, a mailbox read and live credential revocation. Claim validation tests independently reject incorrect identity, time and scope claims. The complete workspace suite has 87 passing tests; strict Clippy passes. A CLI smoke check rejects a public bind before reading secrets. These checks do not establish actual OAuth provider login or a ChatGPT connection. Fresh-account steps and outstanding integration checkpoints are in `examples/chatgpt-setup.md`.

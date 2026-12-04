@@ -90,15 +90,15 @@ fn read_secret(path: &Path) -> Result<String, &'static str> {
     if !metadata.is_file()
         || metadata.nlink() != 1
         || metadata.mode() & 0o077 != 0
-        || metadata.len() > 128
+        || metadata.len() > 4096
     {
         return Err("Credential file must be private, regular and have no extra links");
     }
     let mut text = String::new();
-    file.take(129)
+    file.take(4097)
         .read_to_string(&mut text)
         .map_err(|_| "Cannot read credential file")?;
-    if text.len() > 128 {
+    if text.len() > 4096 {
         return Err("Invalid credential file");
     }
     Ok(text.trim().to_owned())
@@ -358,4 +358,49 @@ pub async fn doctor(config_path: &Path) -> std::process::ExitCode {
     } else {
         std::process::ExitCode::FAILURE
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HttpServeConfig {
+    state: PathBuf,
+    credential_file: PathBuf,
+    introspection_secret_file: PathBuf,
+    #[serde(default = "default_listen")]
+    listen: std::net::SocketAddr,
+    http: bridge_mcp::http::HttpConfig,
+    #[serde(default = "default_quota")]
+    max_mailbox_messages: u32,
+}
+fn default_listen() -> std::net::SocketAddr {
+    std::net::SocketAddr::from(([127, 0, 0, 1], 8787))
+}
+pub async fn serve_http(config_path: &Path) -> Result<(), &'static str> {
+    let config: HttpServeConfig = json_file(config_path)?;
+    if !config.listen.ip().is_loopback() {
+        return Err(
+            "HTTP listener must bind to loopback; use an authenticated tunnel or HTTPS proxy",
+        );
+    }
+    let base = config_path.parent().unwrap_or_else(|| Path::new("."));
+    let token = read_secret(&base.join(config.credential_file))?;
+    let secret = read_secret(&base.join(config.introspection_secret_file))?;
+    let store = Arc::new(existing_store(&base.join(config.state)).await?);
+    let server = bridge_mcp::mailbox::MailboxServer::new(
+        store,
+        token,
+        MailboxLimits {
+            max_messages: config.max_mailbox_messages,
+        },
+    )
+    .await
+    .map_err(|_| "Credential or mailbox configuration unavailable")?;
+    let router = bridge_mcp::http::router(config.http, server, secret)?;
+    let listener = tokio::net::TcpListener::bind(config.listen)
+        .await
+        .map_err(|_| "Cannot bind loopback HTTP listener")?;
+    tracing::info!(address = %config.listen, "Authenticated mailbox HTTP listener ready");
+    axum::serve(listener, router)
+        .await
+        .map_err(|_| "HTTP listener failed")
 }

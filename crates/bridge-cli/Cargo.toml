@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+axum.workspace = true
 bridge-protocol.workspace = true
 bridge-core.workspace = true
 bridge-store.workspace = true
