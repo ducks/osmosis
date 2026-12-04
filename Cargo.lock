@@ -139,10 +139,13 @@ dependencies = [
  "async-trait",
  "bridge-core",
  "bridge-protocol",
+ "bridge-store",
+ "futures",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]

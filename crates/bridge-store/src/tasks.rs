@@ -161,7 +161,7 @@ pub(crate) fn fence(row: &SqliteRow, token: &DispatchToken) -> Result<()> {
     Ok(())
 }
 
-async fn persist_completion(
+pub(crate) async fn persist_completion(
     tx: &mut Transaction<'_, Sqlite>,
     task: &TaskRecord,
     native_turn: &str,

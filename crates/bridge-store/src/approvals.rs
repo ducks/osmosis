@@ -294,3 +294,86 @@ impl Store {
         Ok(())
     }
 }
+
+// Runtime finalization must fence the connection as well as the task dispatch:
+// reconnecting within a dispatch must not let the old stream finish the task.
+async fn current(
+    tx: &mut Transaction<'_, Sqlite>,
+    connection: &ReviewConnection,
+) -> Result<TaskRecord> {
+    let row = tasks::owned(tx, connection.owner, connection.task).await?;
+    tasks::fence(&row, &connection.dispatch)?;
+    let id: Option<String> =
+        sqlx::query_scalar("SELECT connection_id FROM approval_connections WHERE task_id=?")
+            .bind(connection.task.to_string())
+            .fetch_optional(&mut **tx)
+            .await?;
+    if id.as_deref() != Some(&connection.id) {
+        return Err(
+            BridgeError::new(ErrorCode::StaleDispatch, "Native connection was replaced").into(),
+        );
+    }
+    tasks::record(&row)
+}
+impl Store {
+    /// Runtime control read, including cancellation after grant revocation. This
+    /// opaque handle is never an agent credential and cannot be reconstructed.
+    pub async fn current_review_task(&self, connection: &ReviewConnection) -> Result<TaskRecord> {
+        let mut tx = self.pool.begin().await?;
+        let task = current(&mut tx, connection).await?;
+        tx.commit().await?;
+        Ok(task)
+    }
+    pub async fn complete_review_turn(
+        &self,
+        connection: &ReviewConnection,
+        native_turn: &str,
+        completion: tasks::Completion,
+        now: i64,
+    ) -> Result<()> {
+        tasks::timestamp(now)?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let task = current(&mut tx, connection).await?;
+        tasks::persist_completion(
+            &mut tx,
+            &task,
+            native_turn,
+            completion,
+            now,
+            "native_terminal_evidence",
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+    pub async fn lose_review_connection(
+        &self,
+        connection: &ReviewConnection,
+        now: i64,
+    ) -> Result<()> {
+        tasks::timestamp(now)?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let task = current(&mut tx, connection).await?;
+        if !bridge_core::task::permits(task.receipt.state, TaskState::OutcomeUnknown) {
+            return Err(BridgeError::new(
+                ErrorCode::InvalidTransition,
+                "Task cannot lose a live native connection",
+            )
+            .into());
+        }
+        sqlx::query("UPDATE tasks SET state='outcome_unknown',dispatch_token=NULL WHERE id=?")
+            .bind(connection.task.to_string())
+            .execute(&mut *tx)
+            .await?;
+        tasks::audit(
+            &mut tx,
+            &task,
+            "native_connection_lost",
+            TaskState::OutcomeUnknown,
+            now,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}

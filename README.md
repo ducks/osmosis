@@ -150,4 +150,6 @@ Connect the harnesses. Do not replace them.
 
 `bridge approvals list --state PATH --principal OWNER --task TASK` inspects persisted native review requests. `bridge approvals respond` accepts the same arguments plus `--id REQUEST` and requires an interactive local terminal, an offered choice, and explicit request-ID confirmation. Decisions are never exposed through MCP.
 
-The native worker is not wired to this queue yet, so it will contain no real native requests in the current mailbox demo. This does not change Codex's approval policy or unblock the `never` rejection. See [ADR 0005](docs/adr/0005-native-review-queue.md) for connection fencing, one-time delivery and limitations.
+The queue is connected to an internal native turn-stream driver, but the application does not yet start native turns through it. It will contain no real native requests in the current mailbox demo. This does not change Codex's approval policy or unblock the `never` rejection. See [ADR 0005](docs/adr/0005-native-review-queue.md) for connection fencing, one-time delivery and limitations.
+
+The internal driver handles request/response delivery, cancellation and terminal persistence. Native dispatch remains gated on verified isolation and runtime ownership; see the [stream-driver evidence and limits](docs/research/2026-12-03-native-stream-driver.md).

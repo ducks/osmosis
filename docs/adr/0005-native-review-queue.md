@@ -1,6 +1,6 @@
 # ADR 0005: Native request review bound to a live connection
 
-Status: accepted for storage, codecs and local operator CLI. Native worker wiring and real approval delivery remain unverified.
+Status: accepted for storage, codecs and local operator CLI. An internal native stream driver now uses the queue; native dispatch and real approval delivery remain unverified.
 
 ## Boundary
 
@@ -32,4 +32,4 @@ Audit events record request/decision lifecycle through their task without prompt
 
 Contract tests cover exact native answer encoding and unsupported forms. Store tests cover ownership, native identity, changed request replay, one-time consumption, native withdrawal, reconnection, startup recovery, cancellation, deadline, completion and revoked execution grants. CLI tests reject noninteractive responses. Migration upgrade/rollback includes 0006.
 
-No native callback dispatcher or executing worker is enabled by this change. It does not unblock the `never` CLI trial or establish Codex-to-Codex, ChatGPT-to-Codex, or native write success. The next step is to integrate connection ownership, native event processing and review delivery while retaining the existing effective-policy execution gate.
+The subsequent stream-driver increment connects native callbacks and terminal persistence through an internal Rust API. No executing dispatch worker is enabled. It does not unblock the `never` CLI trial or establish Codex-to-Codex, ChatGPT-to-Codex, or native write success. See the [stream-driver evidence](../research/2026-12-03-native-stream-driver.md) for tests and remaining runtime/isolation prerequisites.

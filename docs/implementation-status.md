@@ -123,6 +123,15 @@ All 65 workspace tests, formatting, strict Clippy and release compilation passed
 
 Validation: 70 tests passed across the workspace suite and final CLI test rerun; formatting, strict Clippy and release compilation passed. No new live native exchange was attempted in this increment.
 
+## Native request and terminal-stream driver increment
+
+- The internal app-server process API transfers an initialized connection to a bounded driver for an already mapped and acknowledged turn. Native requests enter the review queue, local decisions are consumed once and returned on that connection, and native resolution withdraws requests.
+- File-change approvals require native proposed-diff evidence. Connection identity fences completion and lost-connection persistence, preventing a replaced stream from overwriting its successor.
+- Cancellation sends `turn/interrupt` and waits for matching terminal evidence. A receipt alone does not release the session. Lost/malformed streams, event floods and unconfirmed interruption preserve an unknown outcome.
+- Nine scripted-stream/SQLite tests exercise this path. No live model approval exchange was attempted. Native dispatch remains blocked by unverified isolation and missing exclusive runtime ownership; the CLI mailbox demo remains unchanged.
+
+Validation: all 79 workspace tests passed, along with formatting, strict Clippy and release compilation. See [stream-driver evidence](research/2026-12-03-native-stream-driver.md). This implements request/event processing, not the real end-to-end acceptance run.
+
 ## Next implementation work
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.

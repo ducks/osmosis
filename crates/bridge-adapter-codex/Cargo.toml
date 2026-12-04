@@ -11,6 +11,9 @@ workspace = true
 [dependencies]
 bridge-protocol.workspace = true
 bridge-core.workspace = true
+bridge-store.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
 async-trait.workspace = true
 tokio.workspace = true
 serde.workspace = true

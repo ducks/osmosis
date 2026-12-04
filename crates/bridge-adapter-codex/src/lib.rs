@@ -4,6 +4,7 @@ pub mod approvals;
 pub mod cli_events;
 pub mod client;
 pub mod policy;
+pub mod worker;
 
 use async_trait::async_trait;
 use bridge_core::Adapter;

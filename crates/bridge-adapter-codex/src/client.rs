@@ -176,6 +176,10 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> ReadOnlyClient<R, W> {
         self.initialized = true;
         Ok(info)
     }
+    pub(crate) fn into_review_io(self) -> Result<(BufReader<R>, W), BridgeError> {
+        self.ready()?;
+        Ok((self.reader, self.writer))
+    }
     fn ready(&self) -> Result<(), BridgeError> {
         if self.initialized && self.healthy {
             Ok(())
@@ -286,6 +290,22 @@ impl NativeProcess {
             client: ReadOnlyClient::new(output, input, Duration::from_secs(15)),
             child,
         })
+    }
+    /// Drive only a turn already acknowledged by this connection's trusted runtime.
+    /// Does not create, resume or dispatch a turn, or bypass the execution gate.
+    pub async fn drive_acknowledged_turn(
+        self,
+        store: &bridge_store::Store,
+        dispatch: &bridge_store::tasks::Dispatch,
+        limits: super::worker::WorkerLimits,
+    ) -> Result<(), BridgeError> {
+        let Self { client, mut child } = self;
+        let result = super::worker::drive(client, store, dispatch, limits).await;
+        // Closing the app-server is not evidence that a native turn was interrupted.
+        // The driver records unknown outcomes before returning on lost transport.
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+        result
     }
     pub async fn close(mut self) -> Result<(), BridgeError> {
         self.child.kill().await.map_err(|_| disconnected())?;
