@@ -39,7 +39,7 @@ impl Default for WorkerLimits {
     }
 }
 impl WorkerLimits {
-    fn validate(self) -> Result<(), BridgeError> {
+    pub fn validate(self) -> Result<(), BridgeError> {
         if !(10..=5000).contains(&self.poll_ms)
             || !(10..=30_000).contains(&self.write_timeout_ms)
             || !(10..=30_000).contains(&self.interrupt_grace_ms)
@@ -149,7 +149,10 @@ impl Driver<'_> {
             || (require_turn
                 && params.get("turnId").and_then(Value::as_str) != Some(self.turn.as_str()))
         {
-            return Err(protocol());
+            return Err(error(
+                ErrorCode::IncompatibleProtocol,
+                "Native task event identity does not match the active turn",
+            ));
         }
         Ok(())
     }
@@ -405,11 +408,9 @@ impl Driver<'_> {
                 return Ok(true);
             }
             _ => {
-                // Unknown notifications are not execution evidence. If they carry
-                // identities, still reject cross-thread/turn traffic.
-                if params.get("threadId").is_some() {
-                    self.identity(params, params.get("turnId").is_some())?;
-                }
+                // Non-task notifications (including token usage for a prior turn
+                // after resume) carry no completion/approval authority. Ignore them;
+                // the stream's frame, time and event limits still apply.
             }
         }
         Ok(false)

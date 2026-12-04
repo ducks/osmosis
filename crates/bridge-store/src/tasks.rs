@@ -236,6 +236,27 @@ impl Store {
         now: i64,
         limits: TaskLimits,
     ) -> Result<TaskReceipt> {
+        self.enqueue_mode(owner, submission, now, limits, true)
+            .await
+    }
+    /// Return only an existing authorized retry; never create a new task/session.
+    pub async fn replay_submission(
+        &self,
+        owner: PrincipalId,
+        submission: &TaskSubmission,
+        now: i64,
+    ) -> Result<TaskReceipt> {
+        self.enqueue_mode(owner, submission, now, TaskLimits::default(), false)
+            .await
+    }
+    async fn enqueue_mode(
+        &self,
+        owner: PrincipalId,
+        submission: &TaskSubmission,
+        now: i64,
+        limits: TaskLimits,
+        allow_new: bool,
+    ) -> Result<TaskReceipt> {
         timestamp(now)?;
         limits.validate()?;
         submission.validate()?;
@@ -291,6 +312,13 @@ impl Store {
             tx.commit().await?;
             return Ok(task.receipt);
         }
+        if !allow_new {
+            return Err(BridgeError::new(
+                ErrorCode::NotFound,
+                "No matching prior submission exists",
+            )
+            .into());
+        }
         if let TaskSubmission::Resume(request) = submission {
             let parent = record(&owned(&mut tx, owner, request.parent_task_id).await?)?;
             if parent.receipt.session_id != request.session_id
@@ -340,6 +368,24 @@ impl Store {
     /// Local runtime only. Claiming commits dispatching BEFORE invoking the adapter.
     /// Unknown outcomes consume capacity conservatively until reconciled.
     pub async fn claim_next(&self, now: i64, limits: TaskLimits) -> Result<Option<Dispatch>> {
+        self.claim_target(now, limits, None).await
+    }
+    /// Local runtime: dispatch only the explicitly selected owner's task.
+    pub async fn claim_task(
+        &self,
+        owner: PrincipalId,
+        id: TaskId,
+        now: i64,
+        limits: TaskLimits,
+    ) -> Result<Option<Dispatch>> {
+        self.claim_target(now, limits, Some((owner, id))).await
+    }
+    async fn claim_target(
+        &self,
+        now: i64,
+        limits: TaskLimits,
+        target: Option<(PrincipalId, TaskId)>,
+    ) -> Result<Option<Dispatch>> {
         timestamp(now)?;
         limits.validate()?;
         self.expire_tasks(now).await?;
@@ -350,7 +396,8 @@ impl Store {
             tx.commit().await?;
             return Ok(None);
         }
-        let row = sqlx::query("SELECT * FROM tasks WHERE state = 'queued' AND deadline_ms > ? ORDER BY created_ms, id LIMIT 1").bind(now).fetch_optional(&mut *tx).await?;
+        let row = sqlx::query("SELECT * FROM tasks WHERE state = 'queued' AND deadline_ms > ? AND (? IS NULL OR (owner=? AND id=?)) ORDER BY created_ms, id LIMIT 1")
+            .bind(now).bind(target.map(|(_,id)|id.to_string())).bind(target.map(|(owner,_)|owner.to_string())).bind(target.map(|(_,id)|id.to_string())).fetch_optional(&mut *tx).await?;
         let Some(row) = row else {
             tx.commit().await?;
             return Ok(None);

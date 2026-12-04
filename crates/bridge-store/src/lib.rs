@@ -4,6 +4,7 @@ pub mod artifacts;
 pub mod credentials;
 pub mod messages;
 pub mod permissions;
+pub mod runtime;
 pub mod setup;
 pub mod tasks;
 
@@ -30,6 +31,7 @@ pub enum StoreError {
 }
 pub struct Store {
     pool: SqlitePool,
+    path: std::path::PathBuf,
 }
 impl Store {
     /// Parent directory must already be private and authorized by the local operator.
@@ -66,7 +68,10 @@ impl Store {
             .connect_with(options)
             .await?;
         sqlx::migrate!().run(&pool).await?;
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            path: path.to_path_buf(),
+        })
     }
     pub async fn close(self) {
         self.pool.close().await;

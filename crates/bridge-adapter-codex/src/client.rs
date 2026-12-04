@@ -1,12 +1,12 @@
-//! Read-only app-server client pinned to the installed, schema-checked CLI.
-//! There is deliberately no raw public RPC or turn-start method.
+//! App-server client pinned to the installed, schema-checked CLI.
+//! Local-operator execution methods are separate from read-only inspection.
 use bridge_core::workspace::WorkspaceRoot;
 use bridge_protocol::{BridgeError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
 };
 
@@ -46,6 +46,8 @@ pub struct ThreadPage {
     pub next_cursor: Option<String>,
 }
 
+type ReviewIo<R, W> = (tokio::io::Chain<std::io::Cursor<Vec<u8>>, BufReader<R>>, W);
+
 pub struct ReadOnlyClient<R, W> {
     reader: BufReader<R>,
     writer: W,
@@ -53,6 +55,9 @@ pub struct ReadOnlyClient<R, W> {
     timeout: Duration,
     healthy: bool,
     initialized: bool,
+    backlog: Vec<Value>,
+    backlog_bytes: usize,
+    local_thread: Option<String>,
 }
 impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> ReadOnlyClient<R, W> {
     pub fn new(reader: R, writer: W, timeout: Duration) -> Self {
@@ -63,6 +68,9 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> ReadOnlyClient<R, W> {
             timeout,
             healthy: true,
             initialized: false,
+            backlog: Vec::new(),
+            backlog_bytes: 0,
+            local_thread: None,
         }
     }
     async fn write(&mut self, value: &Value) -> Result<(), BridgeError> {
@@ -98,6 +106,14 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> ReadOnlyClient<R, W> {
         serde_json::from_slice(&bytes).map_err(|_| protocol())
     }
     async fn exchange(&mut self, method: &str, params: Value) -> Result<Value, BridgeError> {
+        self.exchange_mode(method, params, false).await
+    }
+    async fn exchange_mode(
+        &mut self,
+        method: &str,
+        params: Value,
+        preserve_events: bool,
+    ) -> Result<Value, BridgeError> {
         if !self.healthy {
             return Err(disconnected());
         }
@@ -115,6 +131,20 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> ReadOnlyClient<R, W> {
                 let object = frame.as_object().ok_or_else(protocol)?;
                 if let Some(method) = object.get("method") {
                     let method = method.as_str().ok_or_else(protocol)?;
+                    if preserve_events {
+                        if object.contains_key("result") || object.contains_key("error") {
+                            return Err(protocol());
+                        }
+                        self.backlog_bytes +=
+                            serde_json::to_vec(&frame).map_err(|_| protocol())?.len() + 1;
+                        if self.backlog.len() >= MAX_NOTIFICATIONS
+                            || self.backlog_bytes > MAX_FRAME_BYTES
+                        {
+                            return Err(protocol());
+                        }
+                        self.backlog.push(frame);
+                        continue;
+                    }
                     if object.contains_key("id") {
                         let request_id = &object["id"];
                         if !(request_id.is_string() || request_id.is_i64() || request_id.is_u64()) {
@@ -176,9 +206,205 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> ReadOnlyClient<R, W> {
         self.initialized = true;
         Ok(info)
     }
-    pub(crate) fn into_review_io(self) -> Result<(BufReader<R>, W), BridgeError> {
+    /// Read terminal evidence for an exact recorded turn; never resume or execute.
+    pub async fn local_terminal_turn(
+        &mut self,
+        thread_id: &str,
+        turn_id: &str,
+    ) -> Result<Option<bridge_store::tasks::Completion>, BridgeError> {
         self.ready()?;
-        Ok((self.reader, self.writer))
+        validate_id(thread_id)?;
+        validate_id(turn_id)?;
+        let mut cursor: Option<String> = None;
+        for _ in 0..4 {
+            let response=self.exchange("thread/turns/list",json!({"threadId":thread_id,"limit":100,"sortDirection":"desc","itemsView":"full","cursor":cursor})).await?;
+            let data = response
+                .get("data")
+                .and_then(Value::as_array)
+                .filter(|v| v.len() <= 100)
+                .ok_or_else(protocol)?;
+            if let Some(turn) = data
+                .iter()
+                .find(|turn| turn.get("id").and_then(Value::as_str) == Some(turn_id))
+            {
+                use bridge_store::tasks::Completion;
+                return match turn.get("status").and_then(Value::as_str) {
+                    Some("inProgress") => Ok(None),
+                    Some("interrupted") => Ok(Some(Completion::Interrupted)),
+                    Some("failed") => Ok(Some(Completion::Failed {
+                        error: BridgeError::new(
+                            ErrorCode::AdapterUnavailable,
+                            "Native turn failed; raw error withheld",
+                        ),
+                    })),
+                    Some("completed") => {
+                        if turn
+                            .get("itemsView")
+                            .is_some_and(|v| v.as_str() != Some("full"))
+                        {
+                            return Err(protocol());
+                        }
+                        let items = turn
+                            .get("items")
+                            .and_then(Value::as_array)
+                            .ok_or_else(protocol)?;
+                        let mut finals = Vec::new();
+                        let mut legacy = None;
+                        for item in items.iter().filter(|item| {
+                            item.get("type").and_then(Value::as_str) == Some("agentMessage")
+                        }) {
+                            let text = item
+                                .get("text")
+                                .and_then(Value::as_str)
+                                .ok_or_else(protocol)?;
+                            match item.get("phase").and_then(Value::as_str) {
+                                Some("final_answer") => finals.push(text),
+                                None => legacy = Some(text),
+                                _ => (),
+                            }
+                        }
+                        let summary = if finals.is_empty() {
+                            legacy.unwrap_or_default().to_owned()
+                        } else {
+                            finals.join("\n\n")
+                        };
+                        if summary.len() > 512 * 1024 {
+                            return Err(protocol());
+                        }
+                        Ok(Some(Completion::Succeeded {
+                            summary,
+                            artifacts: vec![],
+                            changes: vec![],
+                            changes_complete: false,
+                        }))
+                    }
+                    _ => Err(protocol()),
+                };
+            }
+            let next = response.get("nextCursor").filter(|v| !v.is_null());
+            let Some(next) = next else {
+                return Ok(None);
+            };
+            let next = next
+                .as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 4096)
+                .ok_or_else(protocol)?;
+            if cursor.as_deref() == Some(next) {
+                return Err(protocol());
+            }
+            cursor = Some(next.into());
+        }
+        Ok(None)
+    }
+    pub(crate) fn into_review_io(self) -> Result<ReviewIo<R, W>, BridgeError> {
+        self.ready()?;
+        let mut bytes = Vec::new();
+        for frame in self.backlog {
+            serde_json::to_writer(&mut bytes, &frame).map_err(|_| protocol())?;
+            bytes.push(b'\n');
+        }
+        Ok((std::io::Cursor::new(bytes).chain(self.reader), self.writer))
+    }
+    /// Local operator only: native permissions are retained, not certified for remote callers.
+    pub async fn local_start_thread(
+        &mut self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<ThreadHeader, BridgeError> {
+        self.ready()?;
+        let response = self
+            .exchange("thread/start", json!({"cwd":workspace.identity().path}))
+            .await?;
+        self.accept_local_thread(response, workspace, None)
+    }
+    /// Resume by exact mapped ID, never by history or rollout path. Refuse active threads.
+    pub async fn local_resume_thread(
+        &mut self,
+        workspace: &WorkspaceRoot,
+        id: &str,
+    ) -> Result<ThreadHeader, BridgeError> {
+        self.ready()?;
+        validate_id(id)?;
+        // A persisted paginated thread may reject thread/read until it is loaded.
+        // These IDs come only from this operator's authorized bridge mapping.
+        // Resume first, then validate native identity, cwd, policy and idle status.
+        let response = self
+            .exchange("thread/resume", json!({"threadId":id,"excludeTurns":true}))
+            .await?;
+        self.accept_local_thread(response, workspace, Some(id))
+    }
+    fn accept_local_thread(
+        &mut self,
+        response: Value,
+        workspace: &WorkspaceRoot,
+        expected: Option<&str>,
+    ) -> Result<ThreadHeader, BridgeError> {
+        self.healthy = false;
+        let thread = response.get("thread").ok_or_else(protocol)?;
+        validate_idle_thread(thread)?;
+        let header: ThreadHeader =
+            serde_json::from_value(thread.clone()).map_err(|_| protocol())?;
+        validate_thread(&header, workspace)?;
+        if expected.is_some_and(|id| id != header.id)
+            || response.get("cwd").and_then(Value::as_str) != Some(&workspace.identity().path)
+        {
+            return Err(protocol());
+        }
+        // This is a local-native scope check, not the remote isolation assessment.
+        if !matches!(
+            response.pointer("/sandbox/type").and_then(Value::as_str),
+            Some("readOnly" | "workspaceWrite" | "externalSandbox")
+        ) {
+            return Err(BridgeError::new(
+                ErrorCode::PermissionDenied,
+                "Native sandbox is unrestricted or unrecognized",
+            ));
+        }
+        if !matches!(
+            response.get("approvalsReviewer").and_then(Value::as_str),
+            Some("user" | "auto_review" | "guardian_subagent")
+        ) || response.get("approvalPolicy").is_none()
+        {
+            return Err(protocol());
+        }
+        self.local_thread = Some(header.id.clone());
+        self.healthy = true;
+        Ok(header)
+    }
+    /// Submit one prompt using native defaults. No model, tools, sandbox, approvals,
+    /// system/developer instructions or configuration overrides are accepted.
+    pub async fn local_start_turn(
+        &mut self,
+        id: &str,
+        context: &bridge_protocol::ContextBundle,
+    ) -> Result<String, BridgeError> {
+        self.ready()?;
+        context.validate()?;
+        if self.local_thread.as_deref() != Some(id) {
+            return Err(protocol());
+        }
+        let text = serde_json::to_string(context).map_err(|_| protocol())?;
+        let response = self
+            .exchange_mode(
+                "turn/start",
+                json!({"threadId":id,"input":[{"type":"text","text":text,"text_elements":[]}]}),
+                true,
+            )
+            .await?;
+        self.healthy = false;
+        let turn = response
+            .pointer("/turn/id")
+            .and_then(Value::as_str)
+            .ok_or_else(protocol)?;
+        validate_id(turn)?;
+        if !matches!(
+            response.pointer("/turn/status").and_then(Value::as_str),
+            Some("inProgress" | "completed" | "interrupted" | "failed")
+        ) {
+            return Err(protocol());
+        }
+        self.local_thread = None;
+        self.healthy = true;
+        Ok(turn.into())
     }
     fn ready(&self) -> Result<(), BridgeError> {
         if self.initialized && self.healthy {
@@ -245,6 +471,18 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> ReadOnlyClient<R, W> {
             .ok_or_else(protocol)?;
         Ok(super::policy::assess_config(config))
     }
+}
+fn validate_idle_thread(thread: &Value) -> Result<(), BridgeError> {
+    if !matches!(
+        thread.pointer("/status/type").and_then(Value::as_str),
+        Some("idle" | "notLoaded")
+    ) {
+        return Err(BridgeError::new(
+            ErrorCode::SessionBusy,
+            "Native thread is active or its status is unknown",
+        ));
+    }
+    Ok(())
 }
 fn validate_id(id: &str) -> Result<(), BridgeError> {
     if id.is_empty() || id.len() > 256 || id.chars().any(char::is_control) {

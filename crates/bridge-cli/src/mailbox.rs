@@ -39,7 +39,7 @@ struct ServeConfig {
 fn default_quota() -> u32 {
     1000
 }
-fn json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, &'static str> {
+pub(crate) fn json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, &'static str> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -215,7 +215,7 @@ struct InitConfig {
     workspace_root: PathBuf,
     mailboxes: bridge_store::setup::MailboxSetup,
 }
-fn resolve(base: &Path, path: PathBuf) -> PathBuf {
+pub(crate) fn resolve(base: &Path, path: PathBuf) -> PathBuf {
     if path.is_relative() {
         base.join(path)
     } else {

@@ -1190,3 +1190,51 @@ async fn review_delivery_rechecks_cancellation_deadline_and_execution_grants() {
         );
     }
 }
+
+#[tokio::test]
+async fn runtime_lock_excludes_other_connections_and_target_claim_never_steals_work() {
+    let dir = private_temp();
+    let path = dir.path().join("state.sqlite");
+    let first = Store::open(&path).await.unwrap();
+    let second = Store::open(&path).await.unwrap();
+    let guard = first.lock_runtime().unwrap();
+    assert!(second.lock_runtime().is_err());
+    drop(guard);
+    let _guard = second.lock_runtime().unwrap();
+    let owner = PrincipalId::new();
+    let sid = session(&first, owner).await;
+    let task = first
+        .enqueue_authorized(
+            owner,
+            &submission(sid, "specific", 30),
+            0,
+            TaskLimits::default(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        first
+            .claim_task(PrincipalId::new(), task.task_id, 1, TaskLimits::default())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        first
+            .claim_task(owner, TaskId::new(), 1, TaskLimits::default())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        first
+            .claim_task(owner, task.task_id, 1, TaskLimits::default())
+            .await
+            .unwrap()
+            .unwrap()
+            .task
+            .receipt
+            .task_id,
+        task.task_id
+    );
+}

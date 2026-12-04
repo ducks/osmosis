@@ -1,0 +1,22 @@
+{
+  "operation": "delegate",
+  "request": {
+    "session_id": "20000000-0000-4000-8000-000000000001",
+    "idempotency_key": "read-project-1",
+    "timeout_seconds": 300,
+    "context": {
+      "schema_version": 1,
+      "id": "20000000-0000-4000-8000-000000000002",
+      "parent": null,
+      "title": "Understand this project",
+      "objective": "Read README.md in the working directory and summarize the project's purpose. Do not modify files.",
+      "reference_material": [],
+      "constraints": ["Do not modify files."],
+      "decisions": [],
+      "open_questions": [],
+      "acceptance_criteria": ["Return a concise project summary."],
+      "provenance": [],
+      "artifacts": []
+    }
+  }
+}

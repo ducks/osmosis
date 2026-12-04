@@ -45,6 +45,30 @@ impl Store {
         root: &WorkspaceRoot,
         now: i64,
     ) -> Result<(), StoreError> {
+        self.initialize_services(setup, root, now, ServiceKind::Service, &["read", "message"])
+            .await
+    }
+    /// Explicit local operator provisioning. Does not authorize remote delegation.
+    pub async fn initialize_local_agent(
+        &self,
+        setup: &MailboxSetup,
+        root: &WorkspaceRoot,
+        now: i64,
+    ) -> Result<(), StoreError> {
+        if setup.services.len() != 1 {
+            return Err(BridgeError::invalid("Local setup requires one service").into());
+        }
+        self.initialize_services(setup, root, now, ServiceKind::Agent, &["read", "execute"])
+            .await
+    }
+    async fn initialize_services(
+        &self,
+        setup: &MailboxSetup,
+        root: &WorkspaceRoot,
+        now: i64,
+        kind: ServiceKind,
+        permissions: &[&str],
+    ) -> Result<(), StoreError> {
         setup.validate()?;
         if now < 0 {
             return Err(BridgeError::invalid("Invalid timestamp").into());
@@ -68,7 +92,7 @@ impl Store {
                 id: service.id,
                 owner: setup.owner,
                 name: service.name.clone(),
-                kind: ServiceKind::Service,
+                kind,
                 capabilities: Capabilities::default(),
             };
             sqlx::query("INSERT INTO services(id,owner,document) VALUES (?,?,?)")
@@ -77,7 +101,7 @@ impl Store {
                 .bind(serde_json::to_string(&document)?)
                 .execute(&mut *tx)
                 .await?;
-            for permission in ["read", "message"] {
+            for permission in permissions {
                 sqlx::query("INSERT INTO workspace_grants(workspace_id,owner,service_id,permission) VALUES (?,?,?,?)")
                     .bind(setup.workspace_id.to_string()).bind(setup.owner.to_string()).bind(service.id.to_string()).bind(permission).execute(&mut *tx).await?;
                 sqlx::query("INSERT INTO permission_audit(owner,workspace_id,service_id,action,permission,timestamp_ms) VALUES (?,?,?,'grant_added',?,?)")

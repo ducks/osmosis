@@ -132,12 +132,22 @@ Validation: 70 tests passed across the workspace suite and final CLI test rerun;
 
 Validation: all 79 workspace tests passed, along with formatting, strict Clippy and release compilation. See [stream-driver evidence](research/2026-12-03-native-stream-driver.md). This implements request/event processing, not the real end-to-end acceptance run.
 
+## Local operator runtime increment
+
+- `bridge local init/start/submit/run/inspect/cancel/reconcile` connects native lifecycle and the stream driver to persistent tasks. The explicit local-native permission scope preserves native settings; remote adapter execution remains disabled.
+- Exclusive OS locking protects one runtime per state database. Workspace identity and service/session grants are checked before dispatch. Exact retries return prior receipts, and startup fences interrupted work without replaying it.
+- Creation and the first turn stay on one connection: the installed Codex build did not persist an empty thread before process exit. Early native events survive the turn-start response/SQLite acknowledgement boundary. Prior-turn metadata notifications after resume are not mistaken for task evidence.
+- A real two-turn native test succeeded across separate bridge/app-server processes. The second prompt omitted the token and Codex recovered it from native session history; a third process retrieved the persisted result. An earlier uncertain trial remains reserved because reconciliation found no terminal evidence.
+- All 83 workspace tests, strict Clippy, formatting and release compilation passed. Python 3 is included in the Nix development shell for the inert CLI process fixture; Nix shell realization remains unverified.
+
+See [ADR 0006](adr/0006-local-operator-execution.md), [usage](../examples/local-native-tasks.md), and [native trial evidence](research/2026-12-04-local-native-runtime.md). This is real local delegation and continuity, not the full ChatGPT/MCP acceptance run.
+
 ## Next implementation work
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.
-2. Implement native policy verification and human approval handling before enabling Codex execution.
-3. Connect a bounded worker to the durable queue and the native app-server client, including exclusive runtime ownership, interruption and live reconciliation checks.
+2. Establish the stronger remote native-policy/isolation boundary and verify a real human approval exchange.
+3. Extend the operator worker to authenticated task ingress/background operation and add native artifact/diff collection.
 4. Add authenticated HTTP/OAuth handlers for the remaining tools and ChatGPT connectivity.
 5. Complete CLI administration and the real end-to-end acceptance run described in ARF.
 
-The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is no HTTP listener, native-executing task worker, OAuth implementation or native turn execution in these increments. A credential-scoped local stdio mailbox server and local credential issuer are available.
+The ARF documents remain planning drafts; none of the original eight MVP acceptance criteria is claimed complete. There is now a local operator native task worker with real turn/resume evidence. HTTP/OAuth and MCP execution handlers remain unavailable. The credential-scoped stdio mailbox server and issuer remain separate from local execution authority.

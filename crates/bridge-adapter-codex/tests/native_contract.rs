@@ -251,3 +251,77 @@ fn legacy_policy_and_profile_names_do_not_prove_isolation() {
         assert!(!assessment.reasons.is_empty());
     }
 }
+
+#[tokio::test]
+async fn local_thread_methods_preserve_native_policy_and_refuse_active_threads() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = WorkspaceRoot::open(dir.path()).unwrap();
+    let cwd = root.identity().path.clone();
+    let (mut client, mut peer) = pair(Duration::from_secs(2));
+    let server = tokio::spawn(async move {
+        handshake(&mut peer).await;
+        let request = receive(&mut peer).await;
+        assert_eq!(request["method"], "thread/start");
+        assert_eq!(request["params"], json!({"cwd":cwd}));
+        send(&mut peer,json!({"id":request["id"],"result":{"thread":{"id":"local","cwd":cwd,"modelProvider":"openai","status":{"type":"idle"}},"cwd":cwd,"sandbox":{"type":"workspaceWrite"},"approvalPolicy":"never","approvalsReviewer":"user"}})).await;
+        let request = receive(&mut peer).await;
+        assert_eq!(request["method"], "thread/resume");
+        assert_eq!(
+            request["params"],
+            json!({"threadId":"local","excludeTurns":true})
+        );
+        send(&mut peer,json!({"id":request["id"],"result":{"thread":{"id":"local","cwd":cwd,"modelProvider":"openai","status":{"type":"active","activeFlags":[]}}}})).await;
+    });
+    client.initialize().await.unwrap();
+    assert_eq!(client.local_start_thread(&root).await.unwrap().id, "local");
+    assert_eq!(
+        client
+            .local_resume_thread(&root, "local")
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::SessionBusy
+    );
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn reconciliation_uses_only_matching_recorded_terminal_turn() {
+    let (mut client, mut peer) = pair(Duration::from_secs(2));
+    let server = tokio::spawn(async move {
+        handshake(&mut peer).await;
+        let request = receive(&mut peer).await;
+        assert_eq!(request["method"], "thread/turns/list");
+        assert_eq!(request["params"]["threadId"], "saved-thread");
+        assert_eq!(request["params"]["itemsView"], "full");
+        send(&mut peer,json!({"id":request["id"],"result":{"data":[{"id":"another-turn","status":"completed","items":[]},{"id":"saved-turn","status":"inProgress","items":[]}],"nextCursor":null}})).await;
+        let request = receive(&mut peer).await;
+        assert_eq!(request["method"], "thread/turns/list");
+        send(&mut peer,json!({"id":request["id"],"result":{"data":[{"id":"saved-turn","status":"completed","itemsView":"full","items":[{"type":"agentMessage","phase":"final_answer","text":"recovered result"}]}],"nextCursor":null}})).await;
+    });
+    client.initialize().await.unwrap();
+    assert!(
+        client
+            .local_terminal_turn("saved-thread", "saved-turn")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    match client
+        .local_terminal_turn("saved-thread", "saved-turn")
+        .await
+        .unwrap()
+        .unwrap()
+    {
+        bridge_store::tasks::Completion::Succeeded {
+            summary,
+            changes_complete,
+            ..
+        } => {
+            assert_eq!(summary, "recovered result");
+            assert!(!changes_complete);
+        }
+        _ => panic!("wrong result"),
+    }
+    server.await.unwrap();
+}

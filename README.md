@@ -6,13 +6,13 @@ Discuss a project in ChatGPT, send a deliberate context handoff to a Codex threa
 
 ## Current status
 
-The Rust workspace now provides service-neutral contracts, durable task lifecycle primitives, workspace grants, artifact snapshots, persistent mailboxes, and a local stdio MCP mailbox server. It does **not** yet execute native tasks or provide ChatGPT's remote HTTP/OAuth integration. Codex execution capabilities remain unsupported until native authorization and approvals are integrated.
+The Rust workspace provides durable tasks, workspace grants, artifact snapshots, persistent mailboxes, a local stdio MCP mailbox server, and an operator CLI that runs real Codex tasks and resumes the same native session across processes. A real two-turn continuity test passed. ChatGPT HTTP/OAuth and MCP task execution remain unavailable; local execution explicitly retains Codex's native permission scope rather than claiming remote filesystem isolation.
 
 `bridge schema` exports the fourteen planned tools with `operational: false`. `bridge doctor` checks the Codex executable version. Add `--native --workspace PATH` to opt into an app-server handshake, policy assessment and a scoped thread-list probe. The read-only client is pinned to Codex 0.173.0; other versions fail closed. Without `--config`, overall readiness remains false (exit code 1). `doctor --config FILE` instead checks local mailbox readiness, including a real MCP subprocess handshake; it can return success with `scope: "local_mailbox"`. Neither mode submits model prompts or establishes native execution readiness.
 
 ## Development
 
-Use Rust 1.94 or later with Cargo, rustfmt, Clippy, Make, and a C compiler (for SQLite). Dependencies are pinned in `Cargo.lock`.
+Use Rust 1.94 or later with Cargo, rustfmt, Clippy, Make, Python 3 (for the inert subprocess test fixture), and a C compiler (for SQLite). Dependencies are pinned in `Cargo.lock`.
 
 ```sh
 cargo build --workspace --locked
@@ -40,13 +40,34 @@ nix --extra-experimental-features 'nix-command flakes' develop
 | `bridge-core` | Harness-independent adapter boundary and authenticated actor context |
 | `bridge-store` | SQLite migrations, grants, task recovery, artifact snapshots and persistent mailboxes |
 | `bridge-mcp` | Full design-time catalog and credential-scoped local mailbox MCP handlers |
-| `bridge-cli` | Schema export, diagnostics, mailbox inspection, credential administration and stdio serving |
-| `bridge-adapter-codex` | Version-pinned read-only app-server client, approval codecs and diagnostic policy assessment |
+| `bridge-cli` | Local native task execution/recovery, reviews, diagnostics, mailbox administration and stdio serving |
+| `bridge-adapter-codex` | Version-pinned app-server client, local native lifecycle, review/event driver and remote policy assessment |
 | `bridge-testkit` | Deterministic session discovery and non-agent service fixtures |
 
 The bridge will own routing, authorization and receipts. Native harnesses retain execution, tools, instructions and history. Capabilities describe support, not permission. Caller-supplied messages cannot supply an authenticated sender or authorize execution.
 
-SQLite stores registrations, native session mappings, task submissions/results, cancellation intent and task audit events. Atomic idempotent submission, bounded dispatch claims, per-session reservations and restart reconciliation are implemented as internal worker primitives. No worker calls a native adapter yet. The store requires a private, operator-authorized parent directory; it is not exposed through MCP. Explicit read/execute/artifact grants are enforced at storage boundaries and renewed at dispatch/retrieval. On Linux, artifact capture uses directory-relative safe opens and stores bounded snapshots in SQLite. Local service-bound mailbox credentials are implemented. Native sandbox verification, human approvals, remote HTTP/OAuth and execution workers remain upcoming work. This development server supports only the local mailbox workflow.
+SQLite stores registrations, native session mappings, task submissions/results, cancellation intent and task audit events. Atomic idempotent submission, bounded dispatch claims, per-session reservations and restart reconciliation are implemented as internal worker primitives. The local operator worker now calls the native app-server under exclusive ownership of its state database. The store requires a private, operator-authorized parent directory; it is not exposed through MCP. Explicit read/execute/artifact grants are enforced at storage boundaries and renewed at dispatch/retrieval. On Linux, artifact capture uses directory-relative safe opens and stores bounded snapshots in SQLite. Local service-bound mailbox credentials are implemented. Native review transport and local task execution are implemented; live human-approval verification, stronger remote isolation and HTTP/OAuth remain pending. The MCP server still exposes only mailbox operations.
+
+## Local Codex tasks
+
+On Linux with Codex 0.173.0, copy and edit [the local agent config](examples/local-agent.json) and [first task](examples/local-first-task.json):
+
+```sh
+bridge local init --config /path/to/local-agent.json
+bridge local start --config /path/to/local-agent.json --request /path/to/local-first-task.json
+```
+
+This keeps native session creation and the first turn on one connection, prints a durable receipt before prompting, and then waits for completion. Use a new bridge session UUID in the first task. For a follow-up, copy [the resume request](examples/local-followup.json), retain the session ID, and set its parent task ID from the receipt:
+
+```sh
+bridge local submit --config /path/to/local-agent.json --request /path/to/local-followup.json
+bridge local run --config /path/to/local-agent.json --task TASK_UUID
+bridge local inspect --config /path/to/local-agent.json --task TASK_UUID
+```
+
+Submission returns without native execution. Deadlines include queue time. Existing tasks are never automatically replayed. `local cancel` persists interruption intent; `local reconcile` looks for exact native terminal evidence after a lost connection. See [the complete local workflow](examples/local-native-tasks.md) and [real continuity evidence](docs/research/2026-12-04-local-native-runtime.md).
+
+The explicit `local_operator_native_permissions` scope trusts the host operator and retains Codex's native permissions. It does not promise to restrict all native reads/external tools to the project. No local execution command is exposed through MCP or mailbox credentials. Native artifact/diff collection is still pending; task results report changes incomplete.
 
 ## Local mailbox inspection
 
@@ -150,6 +171,6 @@ Connect the harnesses. Do not replace them.
 
 `bridge approvals list --state PATH --principal OWNER --task TASK` inspects persisted native review requests. `bridge approvals respond` accepts the same arguments plus `--id REQUEST` and requires an interactive local terminal, an offered choice, and explicit request-ID confirmation. Decisions are never exposed through MCP.
 
-The queue is connected to an internal native turn-stream driver, but the application does not yet start native turns through it. It will contain no real native requests in the current mailbox demo. This does not change Codex's approval policy or unblock the `never` rejection. See [ADR 0005](docs/adr/0005-native-review-queue.md) for connection fencing, one-time delivery and limitations.
+The local operator worker now starts native turns through this driver. Native requests appear only if Codex actually emits them; the older CLI mailbox demo still uses its separate native CLI path. This does not change Codex's approval policy or unblock the `never` rejection. See [ADR 0005](docs/adr/0005-native-review-queue.md) for connection fencing, one-time delivery and limitations.
 
-The internal driver handles request/response delivery, cancellation and terminal persistence. Native dispatch remains gated on verified isolation and runtime ownership; see the [stream-driver evidence and limits](docs/research/2026-12-03-native-stream-driver.md).
+The local operator driver handles request/response delivery, cancellation and terminal persistence under a runtime lock. Remote dispatch still requires verified isolation; see the [local runtime decision](docs/adr/0006-local-operator-execution.md).

@@ -9,7 +9,7 @@
       devShells = eachSystem (system:
         let pkgs = import nixpkgs { inherit system; };
         in { default = pkgs.mkShell {
-          packages = with pkgs; [ cargo rustc rustfmt clippy rust-analyzer pkg-config sqlite gnumake ];
+          packages = with pkgs; [ cargo rustc rustfmt clippy rust-analyzer pkg-config sqlite gnumake python3 ];
         }; });
     };
 }

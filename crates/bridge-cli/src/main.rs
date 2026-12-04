@@ -1,4 +1,5 @@
 mod approvals;
+mod local;
 mod mailbox;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -8,7 +9,7 @@ use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 #[command(
     name = "bridge",
     version,
-    about = "Osmosis local mailbox MCP and development tools (native execution unavailable)"
+    about = "Osmosis local mailbox MCP and operator-controlled native tasks"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -16,6 +17,11 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Local operator native execution; never exposed through MCP.
+    Local {
+        #[command(subcommand)]
+        command: local::LocalCommand,
+    },
     /// Export planned MCP schemas; these tools are not live handlers.
     Schema,
     /// Provision new mailbox services and read/message grants from operator config.
@@ -94,6 +100,7 @@ async fn main() -> std::process::ExitCode {
         )
         .init();
     match Cli::parse().command {
+        Command::Local { command } => mailbox::report(local::run(command).await),
         Command::Approvals { command } => mailbox::report(approvals::run(command).await),
         Command::Init { config } => mailbox::report(mailbox::initialize(&config).await),
         Command::Serve { config, .. } => mailbox::report(mailbox::serve(&config).await),
