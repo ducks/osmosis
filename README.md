@@ -50,6 +50,8 @@ SQLite stores registrations, native session mappings, task submissions/results, 
 
 ## ChatGPT connection setup
 
+`bridge connect chatgpt --config FILE` automates tunnel creation/reuse, runtime startup and readiness checks using the official tunnel client. Add `--check` to inspect without provisioning. See [connection configuration](examples/chatgpt-connect.json) and the [setup prerequisites](examples/chatgpt-stdio-tunnel.md); credential issuance and ChatGPT attachment are still separate steps.
+
 For personal on-demand sharing, the [stdio tunnel setup](examples/chatgpt-stdio-tunnel.md) connects a dedicated mailbox through the official tunnel client without a separate OAuth provider. All authorized tunnel callers share that mailbox identity. `bridge serve --http --config FILE` instead serves authenticated loopback HTTP; see [HTTP/OAuth setup](examples/chatgpt-setup.md) and [configuration](examples/mailbox-http.json). Sharing the Codex login does not provision either connection. No live ChatGPT connection has been demonstrated yet.
 
 Optional [MCP inbox events](examples/chatgpt-events.md) can notify a subscribed **Work chat on ChatGPT web**. Subscription persistence and signed delivery are implemented and locally tested; a real ChatGPT callback/response is still unverified. Ordinary Chat mode remains on-demand.

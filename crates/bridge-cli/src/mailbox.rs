@@ -75,7 +75,7 @@ async fn existing_store(path: &Path) -> Result<Store, &'static str> {
         .map_err(|_| "Cannot open private state database")
 }
 #[cfg(unix)]
-fn read_secret(path: &Path) -> Result<String, &'static str> {
+pub(crate) fn read_secret(path: &Path) -> Result<String, &'static str> {
     use std::os::unix::{fs::MetadataExt, fs::OpenOptionsExt};
     let file = std::fs::OpenOptions::new()
         .read(true)
@@ -104,7 +104,7 @@ fn read_secret(path: &Path) -> Result<String, &'static str> {
     Ok(text.trim().to_owned())
 }
 #[cfg(not(unix))]
-fn read_secret(_path: &Path) -> Result<String, &'static str> {
+pub(crate) fn read_secret(_path: &Path) -> Result<String, &'static str> {
     Err("Private credential files are not implemented on this platform")
 }
 #[cfg(unix)]
@@ -267,7 +267,7 @@ pub async fn initialize(config_path: &Path) -> Result<(), &'static str> {
     Ok(())
 }
 
-async fn probe_mailbox(config_path: &Path) -> Result<serde_json::Value, &'static str> {
+pub(crate) async fn probe_mailbox(config_path: &Path) -> Result<serde_json::Value, &'static str> {
     use bridge_core::workspace::Permission;
     use rmcp::ServiceExt;
     let config: ServeConfig = json_file(config_path)?;

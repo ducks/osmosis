@@ -1,5 +1,6 @@
 mod approvals;
 mod artifacts;
+mod connect;
 mod events;
 mod local;
 mod mailbox;
@@ -19,6 +20,11 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Configure or inspect an official managed tunnel to the mailbox.
+    Connect {
+        #[command(subcommand)]
+        command: connect::ConnectCommand,
+    },
     /// Inspect and remove local event subscriptions.
     Events {
         #[command(subcommand)]
@@ -114,6 +120,7 @@ async fn main() -> std::process::ExitCode {
         )
         .init();
     match Cli::parse().command {
+        Command::Connect { command } => mailbox::report(connect::run(command).await),
         Command::Events { command } => mailbox::report(events::run(command).await),
         Command::Artifacts { command } => mailbox::report(artifacts::run(command).await),
         Command::Local { command } => mailbox::report(local::run(command).await),

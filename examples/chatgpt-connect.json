@@ -1,0 +1,9 @@
+{
+  "tunnel_client": "/absolute/path/tunnel-client",
+  "bridge_binary": "/absolute/path/bridge",
+  "mailbox_config": "chatgpt-mailbox.json",
+  "runtime_key_file": "tunnel-runtime.secret",
+  "profile_dir": "tunnel-profiles",
+  "alias": "osmosis",
+  "tunnel_id": "tunnel_REPLACE_ME"
+}

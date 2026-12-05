@@ -10,6 +10,23 @@ Keep only one client instance active for this tunnel. Stop the previous instance
 
 ## Prepare locally
 
+### Repeatable connection command
+
+Once the mailbox and runtime key exist, copy `chatgpt-connect.json` into your private configuration directory and fill in the installed executable paths and tunnel ID. Paths resolve relative to that configuration file. Run:
+
+```sh
+bridge connect chatgpt --config /absolute/private/chatgpt-connect.json
+bridge connect chatgpt --config /absolute/private/chatgpt-connect.json --check
+```
+
+The first command probes the mailbox, reuses a matching running alias or starts it through the official runtime manager, then verifies status. It refuses to modify a running alias whose tunnel, command or profile differs. `--check` never creates or starts a tunnel. Both return a structured report that distinguishes runtime readiness from verified ChatGPT access. Existing running connections are not reconfigured; changing credentials or profile settings requires explicit runtime administration.
+
+For automatic tunnel creation, omit `tunnel_id` and supply `admin_key_file` plus `organization_ids` and/or `workspace_ids` arrays. These are explicit authorization and association inputs. The official client's create-or-reuse operation manages the tunnel and persists its alias. Creation needs an admin key; existing tunnel IDs need only the runtime key. Keys must be private regular files, not literal configuration values. The helper stores secret references in its own configuration. Keep administrative credentials separate from runtime credentials.
+
+This command requires an installed official client (validated with v0.0.22), an existing mailbox configuration, and a runtime key. It does not yet automate binary installation, mailbox provisioning, service-account/key issuance or ChatGPT app creation. Service-account key APIs exist, but their tunnel-role assignment has not been validated here. Do not claim an unattended fresh-account bootstrap. After an interrupted or timed-out provisioning attempt, inspect the native alias before retrying; the wrapper does not roll back or blindly repeat remote creation.
+
+### Initial prerequisites and lower-level commands
+
 Follow the README's local mailbox provisioning steps. Register ChatGPT and Codex services in the same database, with reciprocal send scopes and separate credentials. Use a private configuration directory outside the repository. Set a finite credential expiry and renew deliberately. Run:
 
 ```sh
