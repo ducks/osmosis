@@ -50,7 +50,7 @@ SQLite stores registrations, native session mappings, task submissions/results, 
 
 ## ChatGPT connection setup
 
-`bridge serve --http --config FILE` serves the mailbox on authenticated loopback HTTP. See [fresh-account setup](examples/chatgpt-setup.md) and [configuration](examples/mailbox-http.json). An external OAuth provider and secure connection must be provisioned; sharing the Codex login does not complete this setup. No live ChatGPT connection has been demonstrated yet.
+For personal on-demand sharing, the [stdio tunnel setup](examples/chatgpt-stdio-tunnel.md) connects a dedicated mailbox through the official tunnel client without a separate OAuth provider. All authorized tunnel callers share that mailbox identity. `bridge serve --http --config FILE` instead serves authenticated loopback HTTP; see [HTTP/OAuth setup](examples/chatgpt-setup.md) and [configuration](examples/mailbox-http.json). Sharing the Codex login does not provision either connection. No live ChatGPT connection has been demonstrated yet.
 
 Optional [MCP inbox events](examples/chatgpt-events.md) can notify a subscribed **Work chat on ChatGPT web**. Subscription persistence and signed delivery are implemented and locally tested; a real ChatGPT callback/response is still unverified. Ordinary Chat mode remains on-demand.
 
@@ -104,7 +104,7 @@ Messages require explicit workspace scope and read/message grants. They cannot s
 
 ## Local MCP mailbox
 
-This is a local stdio integration for MCP clients, not ChatGPT's remote connector. Start by copying [the setup template](examples/mailbox-setup.json) to your chosen configuration directory. Set the workspace root, state path, IDs and service names, then run:
+This is a local stdio integration for MCP clients; the [official tunnel](examples/chatgpt-stdio-tunnel.md) can relay remote requests to it. Start by copying [the setup template](examples/mailbox-setup.json) to your chosen configuration directory. Set the workspace root, state path, IDs and service names, then run:
 
 ```sh
 bridge init --config /path/to/mailbox-setup.json

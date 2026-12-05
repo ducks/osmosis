@@ -2,6 +2,8 @@
 
 Status: the authenticated HTTP mailbox is implemented; no live ChatGPT connection has been demonstrated. Sharing a login with Codex does not provision a tunnel or authorize access to local mailboxes.
 
+For a personal, on-demand mailbox connection, start with [the stdio tunnel setup](chatgpt-stdio-tunnel.md). That path uses tunnel access controls and a fixed local mailbox credential, without an external OAuth provider. The HTTP/OAuth setup below remains the path for the current MCP Events implementation.
+
 ## Local bridge
 
 Provision the ChatGPT service and its mailbox grants using `mailbox-setup.json` and `bridge init --config FILE`. Issue its scoped credential using `mailbox-credential-scope.json` and `bridge credentials issue --state DATABASE --scope SCOPE_FILE --out NEW_SECRET_FILE`. Use the same private state database as the Codex mailbox. These examples need your real owner/workspace/service IDs; do not invent a second workspace binding for the existing database.

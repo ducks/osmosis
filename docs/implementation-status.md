@@ -179,3 +179,10 @@ Correction to the earlier feasibility boundary: official MCP Events support subs
 `bridge events list/remove` provides owner-scoped local inspection and cleanup. Inspection has bounded keyset pagination, delivery/backlog metadata and explicit stored-state labels; it excludes callback URLs, signing keys, credential bindings and message bodies. Operators can remove subscriptions after service grant/credential revocation. Deletion is scoped, idempotent and audited; stale worker completion cannot resurrect the record. These commands do not create subscriptions, authorize execution or establish live ChatGPT connectivity.
 
 An integration test runs the real CLI against SQLite to check redaction, pagination, cross-owner rejection, expired/stopped/enabled state, cleanup after revocation and stale-completion fencing. See `examples/chatgpt-events.md` for commands and the distinction between delivery receipt and completed work.
+
+
+## Personal stdio tunnel preparation (2026-12-05)
+
+The official tunnel-client v0.0.22 Linux release was installed locally after verifying its SHA256 against GitHub release metadata. A dedicated tunnel uses the existing stdio MCP mailbox, with a file-referenced runtime key and separate scoped ChatGPT/Codex mailbox credentials in private local configuration. Both mailbox doctors passed. The managed tunnel reports process_running, healthy and ready; no public bridge listener or external OAuth provider is needed for this personal path. All permitted tunnel callers share its fixed mailbox identity.
+
+A harmless test message was submitted through the local Codex mailbox MCP interface for ChatGPT to retrieve. ChatGPT app creation then reported a temporarily unavailable service. At the subsequent health check, the tunnel's MCP child was running but had observed neither initialization nor tool discovery. The hosted round trip remains unverified; the failure's service-side cause is unknown. Configuration and credentials remain outside the repository. See `examples/chatgpt-stdio-tunnel.md` for reproducible setup and trust boundaries. No Rust behavior changed in this increment.
