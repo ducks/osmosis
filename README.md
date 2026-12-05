@@ -52,6 +52,8 @@ SQLite stores registrations, native session mappings, task submissions/results, 
 
 `bridge serve --http --config FILE` serves the mailbox on authenticated loopback HTTP. See [fresh-account setup](examples/chatgpt-setup.md) and [configuration](examples/mailbox-http.json). An external OAuth provider and secure connection must be provisioned; sharing the Codex login does not complete this setup. No live ChatGPT connection has been demonstrated yet.
 
+Optional [MCP inbox events](examples/chatgpt-events.md) can notify a subscribed **Work chat on ChatGPT web**. Subscription persistence and signed delivery are implemented and locally tested; a real ChatGPT callback/response is still unverified. Ordinary Chat mode remains on-demand.
+
 ## Local Codex tasks
 
 On Linux with Codex 0.173.0, copy and edit [the local agent config](examples/local-agent.json) and [first task](examples/local-first-task.json):

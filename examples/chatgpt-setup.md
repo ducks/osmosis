@@ -35,4 +35,4 @@ Follow the current official instructions:
 
 Only that last real call demonstrates the connection. The current HTTP tests use a simulated verifier; they do not establish successful provider login, tunnel discovery, or ChatGPT access. `bridge doctor --config` currently targets local stdio mailbox configuration, not this HTTP config.
 
-The live tool surface is credential-scoped `send_message` / `read_messages`. Remote native task delegation, artifact tools and proactive ChatGPT wake-up are unavailable. Continue to use the local operator commands for native execution and review.
+The live tool surface is credential-scoped `send_message` / `read_messages`. Remote native task delegation and artifact tools are unavailable. Optional MCP Events can notify a subscribed hosted Work chat; see `chatgpt-events.md`. This is not arbitrary wake-up access to ordinary Chat conversations. Continue to use the local operator commands for native execution and review.

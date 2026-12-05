@@ -251,21 +251,28 @@ name = "bridge-mcp"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "bridge-core",
  "bridge-protocol",
  "bridge-store",
+ "chrono",
  "futures",
+ "hmac",
  "http",
+ "ipnet",
  "oauth2",
  "reqwest",
  "rmcp",
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
+ "subtle",
  "tempfile",
  "tokio",
  "tokio-util",
  "tower",
+ "uuid",
 ]
 
 [[package]]

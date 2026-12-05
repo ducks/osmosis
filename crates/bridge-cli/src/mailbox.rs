@@ -395,12 +395,19 @@ pub async fn serve_http(config_path: &Path) -> Result<(), &'static str> {
     )
     .await
     .map_err(|_| "Credential or mailbox configuration unavailable")?;
-    let router = bridge_mcp::http::router(config.http, server, secret)?;
+    let (router, events) = bridge_mcp::http::router(config.http, server, secret)?;
     let listener = tokio::net::TcpListener::bind(config.listen)
         .await
         .map_err(|_| "Cannot bind loopback HTTP listener")?;
     tracing::info!(address = %config.listen, "Authenticated mailbox HTTP listener ready");
-    axum::serve(listener, router)
-        .await
-        .map_err(|_| "HTTP listener failed")
+    let worker = async {
+        if let Some(events) = events {
+            events.run().await;
+        }
+        std::future::pending::<()>().await;
+    };
+    tokio::select! {
+        result = axum::serve(listener,router) => result.map_err(|_| "HTTP listener failed"),
+        () = worker => Err("Event worker stopped"),
+    }
 }

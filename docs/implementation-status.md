@@ -166,3 +166,10 @@ The ARF documents remain planning drafts; none of the original eight MVP accepta
 `bridge serve --http --config FILE` exposes the existing scoped mailbox over stateless Streamable HTTP. An external RFC 7662 provider must validate the configured issuer, subject, resource audience, lifetime and scopes. The application does not issue OAuth tokens. The CLI permits only loopback binding; remote connectivity requires the documented secure tunnel or HTTPS proxy setup.
 
 The router tests exercise real rmcp and SQLite with a simulated verifier, including discovery/challenges, token failures, Host/Origin and body bounds, tool metadata, a mailbox read and live credential revocation. Claim validation tests independently reject incorrect identity, time and scope claims. The complete workspace suite has 87 passing tests; strict Clippy passes. A CLI smoke check rejects a public bind before reading secrets. These checks do not establish actual OAuth provider login or a ChatGPT connection. Fresh-account steps and outstanding integration checkpoints are in `examples/chatgpt-setup.md`.
+
+
+## MCP inbox events (2026-12-04)
+
+Opt-in authenticated HTTP events now implement discovery, subscription, signed callback verification, persistent delivery progress, renewal/rotation, unsubscribe and bounded retries. Native messages written by another process become notifications without an HTTP send call. The SDK initialization response advertises the draft events capability through a tested HTTP adaptation. See ADR 0008 and `examples/chatgpt-events.md`.
+
+Correction to the earlier feasibility boundary: official MCP Events support subscribed Work chats on ChatGPT web. The user reports a visible Work option. Ordinary Chat support and arbitrary chat-history access are not established. A deterministic receiver validates local lifecycle behavior; no actual ChatGPT subscription or response is claimed. OAuth/provider and tunnel setup remain outstanding.

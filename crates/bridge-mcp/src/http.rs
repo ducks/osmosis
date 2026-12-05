@@ -26,21 +26,36 @@ pub struct HttpConfig {
     pub allowed_hosts: Vec<String>,
     #[serde(default)]
     pub allowed_origins: Vec<String>,
+    #[serde(default)]
+    pub events: Option<crate::events::EventConfig>,
 }
 struct Gate {
     verifier: Arc<dyn TokenVerifier>,
     config: HttpConfig,
     challenge: HeaderValue,
     permits: Semaphore,
+    events_enabled: bool,
 }
 pub fn router(
     config: HttpConfig,
-    mailbox: MailboxServer,
+    mut mailbox: MailboxServer,
     introspection_secret: String,
-) -> Result<Router, &'static str> {
+) -> Result<(Router, Option<Arc<crate::events::Events>>), &'static str> {
+    if let Some(events) = &config.events {
+        let identity =
+            serde_json::to_string(&(&config.oauth.issuer, &config.oauth.allowed_subject))
+                .map_err(|_| "Invalid event identity")?;
+        mailbox.events = Some(crate::events::Events::new(
+            mailbox.store.clone(),
+            mailbox.token.clone(),
+            &identity,
+            events.clone(),
+        )?);
+    }
+    let events = mailbox.events.clone();
     let verifier = OAuthVerifier::new(config.oauth.clone(), introspection_secret)
         .map_err(|_| "Invalid OAuth configuration")?;
-    build(config, mailbox, Arc::new(verifier))
+    Ok((build(config, mailbox, Arc::new(verifier))?, events))
 }
 fn build(
     config: HttpConfig,
@@ -76,6 +91,7 @@ fn build(
     resource.set_path(&metadata_path);
     let challenge=HeaderValue::from_str(&format!("Bearer resource_metadata=\"{resource}\", error=\"invalid_token\", error_description=\"A valid access token is required\"")).map_err(|_|"Invalid OAuth challenge URL")?;
     let metadata = serde_json::json!({"resource":config.oauth.resource,"authorization_servers":[config.oauth.issuer],"scopes_supported":config.oauth.required_scopes,"bearer_methods_supported":["header"]});
+    let events_enabled = mailbox.events.is_some();
     let mailbox = mailbox.with_oauth_scopes(config.oauth.required_scopes.clone());
     let mut sdk = StreamableHttpServerConfig::default()
         .with_stateful_mode(false)
@@ -100,6 +116,7 @@ fn build(
         config,
         challenge,
         permits: Semaphore::new(8),
+        events_enabled,
     });
     Ok(routes.layer(middleware::from_fn_with_state(gate, guard)))
 }
@@ -197,12 +214,31 @@ async fn guard(State(gate): State<Arc<Gate>>, request: Request, next: Next) -> R
         if let Err(error) = gate.verifier.verify(&token).await {
             return denied(&gate, error);
         }
+        let advertise_events = gate.events_enabled
+            && serde_json::from_slice::<serde_json::Value>(&bytes).is_ok_and(|v| {
+                v.get("method").and_then(serde_json::Value::as_str) == Some("initialize")
+            });
         let response = next
             .run(Request::from_parts(parts, Body::from(bytes)))
             .await;
         let (mut parts, body) = response.into_parts();
         let Ok(bytes) = to_bytes(body, 8 * 1024 * 1024).await else {
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        let bytes = if advertise_events {
+            match serde_json::from_slice::<serde_json::Value>(&bytes) {
+                Ok(mut value) if value.pointer("/result/capabilities").is_some() => {
+                    value["result"]["capabilities"]["events"] = serde_json::json!({});
+                    parts.headers.remove(header::CONTENT_LENGTH);
+                    match serde_json::to_vec(&value) {
+                        Ok(bytes) => bytes.into(),
+                        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                    }
+                }
+                _ => bytes,
+            }
+        } else {
+            bytes
         };
         parts
             .headers
@@ -325,13 +361,24 @@ mod tests {
             )
             .await
             .unwrap();
-        let mailbox = MailboxServer::new(
+        let mut mailbox = MailboxServer::new(
             store.clone(),
             credential.secret().into(),
             MailboxLimits::default(),
         )
         .await
         .unwrap();
+        mailbox.events = Some(
+            crate::events::Events::new(
+                store.clone(),
+                credential.secret().into(),
+                "fixture",
+                crate::events::EventConfig {
+                    allowed_callback_hosts: vec!["callback.example".into()],
+                },
+            )
+            .unwrap(),
+        );
         let config = HttpConfig {
             oauth: OAuthConfig {
                 issuer: "https://issuer.example".into(),
@@ -343,8 +390,32 @@ mod tests {
             },
             allowed_hosts: vec!["bridge.example".into()],
             allowed_origins: vec![],
+            events: None,
         };
         let app = build(config, mailbox, Arc::new(Verifier)).unwrap();
+        let initialize = serde_json::json!({"jsonrpc":"2.0","id":99,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}).to_string();
+        let response = request(
+            &app,
+            Some("valid"),
+            "bridge.example",
+            None,
+            "/mcp",
+            initialize,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let result: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+        assert_eq!(
+            result["result"]["capabilities"]["events"],
+            serde_json::json!({})
+        );
+        let list = serde_json::json!({"jsonrpc":"2.0","id":100,"method":"events/list","params":{}})
+            .to_string();
+        let response = request(&app, Some("valid"), "bridge.example", None, "/mcp", list).await;
+        let result: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+        assert_eq!(result["result"]["events"][0]["name"], "message.created");
         let metadata = app
             .clone()
             .oneshot(

@@ -2,6 +2,7 @@
 pub mod approvals;
 pub mod artifacts;
 pub mod credentials;
+pub mod events;
 pub mod messages;
 pub mod permissions;
 pub mod runtime;
