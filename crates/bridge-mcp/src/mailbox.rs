@@ -13,7 +13,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
-    io::{AsyncRead, AsyncWrite},
+    io::{AsyncBufReadExt, AsyncRead, AsyncWrite, BufReader},
     sync::Semaphore,
 };
 use tokio_util::codec::{FramedRead, FramedWrite};
@@ -201,6 +201,18 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
+    // A supervisor can launch stdio long before a remote client connects.
+    // Bound the handshake after the first byte, not this idle launch period.
+    // fill_buf preserves that byte for the bounded SDK codec below.
+    let mut reader = BufReader::new(reader);
+    if reader
+        .fill_buf()
+        .await
+        .map_err(|_| BridgeError::new(ErrorCode::AdapterUnavailable, "MCP input unavailable"))?
+        .is_empty()
+    {
+        return Ok(());
+    }
     let stream = FramedRead::new(
         reader,
         JsonRpcMessageCodec::<ClientJsonRpcMessage>::new_with_max_length(128 * 1024),

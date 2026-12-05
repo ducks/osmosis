@@ -92,6 +92,12 @@ async fn real_sdk_clients_exchange_durable_messages_and_reject_revoked_live_conn
     .await
     .unwrap();
     let send_task = tokio::spawn(serve_io(server, r, w));
+    // Tunnel supervisors start the child before a user opens ChatGPT setup.
+    tokio::time::sleep(std::time::Duration::from_secs(11)).await;
+    assert!(
+        !send_task.is_finished(),
+        "Idle stdio must survive before initialization"
+    );
     let send_client = ().serve(send_io).await.unwrap();
     let (read_io, server_io) = tokio::io::duplex(65536);
     let (r, w) = tokio::io::split(server_io);
@@ -230,5 +236,26 @@ async fn real_sdk_clients_exchange_durable_messages_and_reject_revoked_live_conn
                 .unwrap()
                 .is_err()
         );
+    }
+    // Once bytes arrive, an incomplete handshake still has a finite deadline.
+    {
+        use tokio::io::AsyncWriteExt;
+        let server = MailboxServer::new(
+            store.clone(),
+            reader.secret().into(),
+            MailboxLimits::default(),
+        )
+        .await
+        .unwrap();
+        let (mut raw, io) = tokio::io::duplex(4096);
+        let (r, w) = tokio::io::split(io);
+        let task = tokio::spawn(serve_io(server, r, w));
+        raw.write_all(b"{").await.unwrap();
+        let error = tokio::time::timeout(std::time::Duration::from_secs(12), task)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::DeadlineExceeded);
     }
 }

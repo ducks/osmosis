@@ -192,3 +192,10 @@ A harmless test message was submitted through the local Codex mailbox MCP interf
 `bridge connect chatgpt --config FILE [--check]` now wraps official tunnel lifecycle operations with mailbox preflight, explicit creation authority, private credential references, running-alias mismatch checks, bounded helper execution and redacted readiness reports. Matching running aliases are reused. Initial installation, mailbox provisioning, runtime-key issuance and hosted ChatGPT attachment remain prerequisites rather than falsely advertised automation. See ADR 0009 and `examples/chatgpt-connect.json`.
 
 All 95 tests, formatting, strict Clippy and release compilation pass. The new command passed a real read-only inspection of the existing live tunnel. Native create-or-reuse argument handling is covered by a deterministic helper; no additional remote resources were provisioned. Hosted ChatGPT access remains unverified.
+
+
+## Stdio startup timeout correction (2026-12-05)
+
+Follow-up tunnel diagnostics revealed four dispatched discovery requests that failed with downstream EOF/502 while the bridge child restarted. The earlier current-child `not_observed` health snapshot did not establish that no request had ever reached the tunnel; its evidence resets with each child generation. Therefore the earlier attribution to failure before Osmosis was incorrect.
+
+A local reproduction confirmed that the bridge's ten-second initialization deadline began at process launch, so a tunnel-launched child could expire before a person opened ChatGPT setup. Stdio now waits for the first byte before starting the bounded handshake. The regression test waits eleven seconds before a successful real SDK handshake, and separately verifies that a partial frame still expires. The patched release was installed by stopping and restarting the existing managed tunnel. A hosted retry is needed to establish whether any additional protocol incompatibility remains.
