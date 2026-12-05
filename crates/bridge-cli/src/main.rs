@@ -1,5 +1,6 @@
 mod approvals;
 mod artifacts;
+mod events;
 mod local;
 mod mailbox;
 use clap::{Parser, Subcommand};
@@ -18,6 +19,11 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Inspect and remove local event subscriptions.
+    Events {
+        #[command(subcommand)]
+        command: events::EventCommand,
+    },
     /// Explicit local artifact grants, snapshots and retrieval.
     Artifacts {
         #[command(subcommand)]
@@ -108,6 +114,7 @@ async fn main() -> std::process::ExitCode {
         )
         .init();
     match Cli::parse().command {
+        Command::Events { command } => mailbox::report(events::run(command).await),
         Command::Artifacts { command } => mailbox::report(artifacts::run(command).await),
         Command::Local { command } => mailbox::report(local::run(command).await),
         Command::Approvals { command } => mailbox::report(approvals::run(command).await),

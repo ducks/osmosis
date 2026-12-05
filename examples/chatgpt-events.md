@@ -37,3 +37,16 @@ Notifications contain message IDs, not full content. `read_messages` is paginate
 Retries preserve event IDs; receivers may see duplicates or batched events. Avoid replying to every status/result automatically: that can create a two-agent feedback loop. An event is never permission to run Codex. Subscription lifetime defaults to one hour and is capped at 24 hours; ChatGPT must renew it. After five failed attempts or a permanent delivery error, unsubscribe and subscribe again once the cause is fixed. Local credential revocation stops future claims even if a callback subscription remains stored.
 
 Official protocol and availability: https://developers.openai.com/plugins/build/mcp-events
+
+## Inspect and stop subscriptions locally
+
+These commands use local operator access to the private database. The principal argument selects an owner scope; it is not an authentication token. They are not MCP tools.
+
+```sh
+bridge events list --state /private/path/state.sqlite --principal OWNER_UUID --workspace WORKSPACE_UUID --recipient CHATGPT_SERVICE_UUID --limit 50
+bridge events remove --state /private/path/state.sqlite --principal OWNER_UUID --workspace WORKSPACE_UUID --recipient CHATGPT_SERVICE_UUID --id SUBSCRIPTION_ID
+```
+
+Listing returns JSON with subscription IDs, state (`enabled`, `expired`, or `stopped`), expiry, pending message count, attempt count, next attempt/lease time, and the latest recorded action. Use `--cursor` with `next_cursor` for another page; limits are 1–100. `enabled` describes the stored subscription, not worker health, OAuth connectivity or current credential validity. A future next-attempt time may represent retry backoff or an in-flight claim. A delivered audit action means webhook receipt, not a completed ChatGPT response.
+
+Callback URLs, signing secrets, credential bindings and message content are excluded from output. Inspection and removal continue to work after a service credential or grant is revoked, provided the local owner still owns the workspace and service. Removal is idempotent, deletes stored callback secrets for that subscription and records an audit event. A callback already transmitted cannot be recalled, and a ChatGPT task that remains enabled may request a new subscription later; stop monitoring in ChatGPT too when removing it permanently.

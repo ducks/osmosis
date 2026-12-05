@@ -173,3 +173,9 @@ The router tests exercise real rmcp and SQLite with a simulated verifier, includ
 Opt-in authenticated HTTP events now implement discovery, subscription, signed callback verification, persistent delivery progress, renewal/rotation, unsubscribe and bounded retries. Native messages written by another process become notifications without an HTTP send call. The SDK initialization response advertises the draft events capability through a tested HTTP adaptation. See ADR 0008 and `examples/chatgpt-events.md`.
 
 Correction to the earlier feasibility boundary: official MCP Events support subscribed Work chats on ChatGPT web. The user reports a visible Work option. Ordinary Chat support and arbitrary chat-history access are not established. A deterministic receiver validates local lifecycle behavior; no actual ChatGPT subscription or response is claimed. OAuth/provider and tunnel setup remain outstanding.
+
+## Local subscription administration (2026-12-05)
+
+`bridge events list/remove` provides owner-scoped local inspection and cleanup. Inspection has bounded keyset pagination, delivery/backlog metadata and explicit stored-state labels; it excludes callback URLs, signing keys, credential bindings and message bodies. Operators can remove subscriptions after service grant/credential revocation. Deletion is scoped, idempotent and audited; stale worker completion cannot resurrect the record. These commands do not create subscriptions, authorize execution or establish live ChatGPT connectivity.
+
+An integration test runs the real CLI against SQLite to check redaction, pagination, cross-owner rejection, expired/stopped/enabled state, cleanup after revocation and stale-completion fencing. See `examples/chatgpt-events.md` for commands and the distinction between delivery receipt and completed work.
