@@ -94,7 +94,7 @@ fn build(
     let events_enabled = mailbox.events.is_some();
     let mailbox = mailbox.with_oauth_scopes(config.oauth.required_scopes.clone());
     let mut sdk = StreamableHttpServerConfig::default()
-        .with_stateful_mode(false)
+        .with_legacy_session_mode(false)
         .with_json_response(true);
     sdk.allowed_hosts = config.allowed_hosts.clone();
     sdk.allowed_origins = config.allowed_origins.clone();
@@ -216,7 +216,10 @@ async fn guard(State(gate): State<Arc<Gate>>, request: Request, next: Next) -> R
         }
         let advertise_events = gate.events_enabled
             && serde_json::from_slice::<serde_json::Value>(&bytes).is_ok_and(|v| {
-                v.get("method").and_then(serde_json::Value::as_str) == Some("initialize")
+                matches!(
+                    v.get("method").and_then(serde_json::Value::as_str),
+                    Some("initialize" | "server/discover")
+                )
             });
         let response = next
             .run(Request::from_parts(parts, Body::from(bytes)))
@@ -288,6 +291,16 @@ mod tests {
             .header("host", host)
             .header("content-type", "application/json")
             .header("accept", "application/json, text/event-stream");
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&body)
+            && let Some(version) = value
+                .pointer("/params/_meta/io.modelcontextprotocol~1protocolVersion")
+                .and_then(serde_json::Value::as_str)
+        {
+            request = request.header("mcp-protocol-version", version);
+            if let Some(method) = value["method"].as_str() {
+                request = request.header("mcp-method", method);
+            }
+        }
         if let Some(t) = token {
             request = request.header("authorization", format!("Bearer {t}"));
         }
@@ -406,6 +419,28 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let result: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+        assert_eq!(
+            result["result"]["capabilities"]["events"],
+            serde_json::json!({})
+        );
+        let discover = serde_json::json!({"jsonrpc":"2.0","id":101,"method":"server/discover","params":{"_meta":{
+            "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities":{},
+            "io.modelcontextprotocol/clientInfo":{"name":"modern-fixture","version":"1"}
+        }}}).to_string();
+        let response = request(
+            &app,
+            Some("valid"),
+            "bridge.example",
+            None,
+            "/mcp",
+            discover,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let result: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+        assert!(result.get("error").is_none(), "{result}");
         assert_eq!(
             result["result"]["capabilities"]["events"],
             serde_json::json!({})

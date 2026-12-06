@@ -2,7 +2,10 @@ use bridge_core::workspace::{Permission, WorkspaceRoot};
 use bridge_mcp::mailbox::{MailboxServer, now_ms, serve_io};
 use bridge_protocol::{requests::*, *};
 use bridge_store::{Store, credentials::CredentialScope, messages::MailboxLimits};
-use rmcp::{ServiceExt, model::CallToolRequestParams};
+use rmcp::{
+    ClientLifecycleMode, ClientServiceExt, ServiceExt,
+    model::{CallToolRequestParams, ClientConfig, ProtocolVersion},
+};
 use std::sync::Arc;
 
 #[tokio::test]
@@ -109,7 +112,15 @@ async fn real_sdk_clients_exchange_durable_messages_and_reject_revoked_live_conn
     .await
     .unwrap();
     let read_task = tokio::spawn(serve_io(server, r, w));
-    let read_client = ().serve(read_io).await.unwrap();
+    let read_client = ClientConfig::default()
+        .serve_with_lifecycle(
+            read_io,
+            ClientLifecycleMode::Discover {
+                preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+            },
+        )
+        .await
+        .unwrap();
     let tools = send_client.list_tools(None).await.unwrap().tools;
     assert_eq!(tools.len(), 1);
     assert_eq!(tools[0].name, "send_message");
