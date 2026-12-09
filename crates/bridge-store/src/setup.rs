@@ -1,5 +1,5 @@
 //! Atomic, operator-only mailbox provisioning. No execution or artifact grants.
-use crate::{Store, StoreError};
+use crate::{SqliteStore, StoreError};
 use bridge_core::workspace::WorkspaceRoot;
 use bridge_protocol::*;
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,7 @@ impl MailboxSetup {
         Ok(())
     }
 }
-impl Store {
+impl SqliteStore {
     /// All IDs and roots must be new. Repeating setup cannot restore revoked grants
     /// or replace an existing service/root. Any conflict rolls back the whole set.
     pub async fn initialize_mailboxes(

@@ -203,3 +203,11 @@ A local reproduction confirmed that the bridge's ten-second initialization deadl
 ## Modern discovery compatibility (2026-12-05)
 
 The hosted retry still failed after the idle fix. A separate raw-protocol check demonstrated that the old rmcp 1.7.0 server also exited without responding to valid `server/discover` input. The workspace now pins official rmcp 3.12.1 and supports both legacy initialization and MCP 2026-07-28 discovery. A legacy writer/modern reader exchange, revocation checks, authenticated HTTP discovery and raw release-binary discovery/tool listing passed. All 95 workspace tests passed; the subsequent HTTP coverage addition also passed. See ADR 0010. The tunnel is running the updated release; hosted verification remains pending.
+
+## Replaceable storage boundary (2026-12-09)
+
+All 52 asynchronous store operations and runtime exclusion now dispatch through the caller-facing `Store` handle to `StorageBackend`. The concrete SQLite implementation is private; its queries, migrations and existing data format are unchanged. Backends advertise typed operation capabilities, with enforcement before dispatch and unsupported defaults. Backend-owned runtime guards, credentials and fencing/review handles can be supplied by independent implementations without granting authority on their own.
+
+The CLI accepts `--storage sqlite` and reports operations with `storage-capabilities`. Postgres, Discourse and unknown names fail explicitly before command execution; no alternative backend or silent fallback is implemented. `StorageConfig` supplies a typed built-in factory, and Rust callers can inject an implementation with `Store::from_backend`. See ADR 0011 for transactional/security contracts and limits of discussion-oriented storage.
+
+All 99 workspace tests, formatting, strict Clippy and the workspace release build pass. New tests cover an independently implemented read-only backend, denied access, unsupported/default operations, close behavior, SQLite configuration and fail-closed CLI selection. Existing persistence, security, recovery and real MCP/SQLite tests now run through the same backend boundary.

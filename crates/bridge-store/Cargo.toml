@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+async-trait.workspace = true
 bridge-protocol.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true

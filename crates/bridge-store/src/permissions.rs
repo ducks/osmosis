@@ -1,6 +1,6 @@
 //! Local-operator configuration APIs. These are not MCP tools and must never be
 //! authorized by an agent message. Initial grants support service owners only.
-use crate::{Store, StoreError};
+use crate::{SqliteStore, StoreError};
 use bridge_core::workspace::{Permission, RootIdentity, WorkspaceRoot};
 use bridge_protocol::*;
 use sqlx::{Row, Sqlite, Transaction};
@@ -34,7 +34,7 @@ pub(crate) async fn authorize_session(
         inode: row.try_get("root_inode")?,
     })
 }
-impl Store {
+impl SqliteStore {
     /// Register an explicit root chosen by the trusted local operator. Registration
     /// grants no access. Root replacements need a new workspace, never silent rebinding.
     pub async fn configure_workspace(

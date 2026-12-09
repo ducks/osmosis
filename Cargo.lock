@@ -299,6 +299,7 @@ dependencies = [
 name = "bridge-store"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "bridge-core",
  "bridge-protocol",

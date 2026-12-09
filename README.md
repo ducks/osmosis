@@ -48,6 +48,18 @@ The bridge will own routing, authorization and receipts. Native harnesses retain
 
 SQLite stores registrations, native session mappings, task submissions/results, cancellation intent and task audit events. Atomic idempotent submission, bounded dispatch claims, per-session reservations and restart reconciliation are implemented as internal worker primitives. The local operator worker now calls the native app-server under exclusive ownership of its state database. The store requires a private, operator-authorized parent directory; it is not exposed through MCP. Explicit read/execute/artifact grants are enforced at storage boundaries and renewed at dispatch/retrieval. On Linux, artifact capture uses directory-relative safe opens and stores bounded snapshots in SQLite. Local service-bound mailbox credentials are implemented. Native review transport and local task execution are implemented; live human-approval verification, stronger remote isolation and live ChatGPT/OAuth-provider validation remain pending. The MCP server still exposes only mailbox operations.
 
+## Storage backends
+
+Persistence callers use a backend-neutral `Store` handle backed by the `StorageBackend` trait. SQLite is the only built-in implementation today; existing database files and configuration remain compatible. Each backend advertises supported operations, and unsupported calls return structured errors.
+
+```sh
+bridge --storage sqlite storage-capabilities
+bridge --storage sqlite messages list --state /private/state/bridge.sqlite \
+  --principal OWNER_UUID --workspace WORKSPACE_UUID --recipient SERVICE_UUID
+```
+
+`--storage postgres` and `--storage discourse` currently fail explicitly without falling back to SQLite. Rust integrations can inject a backend with `Store::from_backend`; the [storage decision and contracts](docs/adr/0011-storage-backends.md) describe the required authorization and persistence guarantees. Discussion storage need not implement native task execution state. Backend selection is separate from output formatting.
+
 ## ChatGPT connection setup
 
 `bridge connect chatgpt --config FILE` automates tunnel creation/reuse, runtime startup and readiness checks using the official tunnel client. Add `--check` to inspect without provisioning. See [connection configuration](examples/chatgpt-connect.json) and the [setup prerequisites](examples/chatgpt-stdio-tunnel.md); credential issuance and ChatGPT attachment are still separate steps.

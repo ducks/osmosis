@@ -2,7 +2,7 @@
 //! clock. Messages never invoke an adapter, change a grant or authorize execution.
 use crate::credentials::{MailboxActor, authenticate};
 use crate::{
-    Store, StoreError,
+    SqliteStore, StoreError,
     permissions::{authorize, authorize_session},
 };
 use bridge_core::workspace::Permission;
@@ -112,7 +112,7 @@ fn as_request(message: &Message) -> SendMessage {
         idempotency_key: String::new(),
     }
 }
-impl Store {
+impl SqliteStore {
     /// Owner-only ingress for now. A future service credential must be bound to
     /// this principal by authentication, never by a sender field in the payload.
     pub async fn send_message(

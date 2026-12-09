@@ -1,7 +1,7 @@
 //! Durable worker primitives. Only trusted local runtime code may use these APIs.
 //! Enqueue requires upstream execution/workspace authorization; ownership here is
 //! defense in depth, not a substitute for grants. No method invokes an adapter.
-use crate::{Store, StoreError, permissions::authorize_session};
+use crate::{SqliteStore, StoreError, permissions::authorize_session};
 use bridge_core::task::permits;
 use bridge_core::workspace::Permission;
 use bridge_protocol::{requests::TaskSubmission, *};
@@ -51,6 +51,15 @@ pub struct TaskRecord {
 /// Opaque worker fencing token. Never expose this in tool responses or logs.
 #[derive(Clone)]
 pub struct DispatchToken(String);
+impl DispatchToken {
+    /// Backend-issued fencing value. Possession alone is never authorization.
+    pub fn from_backend(value: String) -> Self {
+        Self(value)
+    }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
 pub struct Dispatch {
     pub task: TaskRecord,
     pub token: DispatchToken,
@@ -226,7 +235,7 @@ pub(crate) async fn persist_completion(
     Ok(())
 }
 
-impl Store {
+impl SqliteStore {
     /// Commit a receipt before any native side effect. The caller must already have
     /// authorized execution and artifact/context access. Replays return current state.
     pub async fn enqueue_authorized(

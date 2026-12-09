@@ -1,7 +1,7 @@
 //! Trusted local operator/runtime API. Never expose decision methods as agent tools.
 //! A response is consumed before transport delivery: ambiguous delivery is not replayed.
 use crate::{
-    Store, StoreError,
+    SqliteStore, StoreError,
     permissions::authorize_session,
     tasks::{self, DispatchToken, TaskRecord},
 };
@@ -17,6 +17,34 @@ pub struct ReviewConnection {
     task: TaskId,
     id: String,
     dispatch: DispatchToken,
+}
+impl ReviewConnection {
+    /// Backend-owned identity; every use must validate scope and fencing in storage.
+    pub fn from_backend(
+        owner: PrincipalId,
+        task: TaskId,
+        id: String,
+        dispatch: DispatchToken,
+    ) -> Self {
+        Self {
+            owner,
+            task,
+            id,
+            dispatch,
+        }
+    }
+    pub fn owner(&self) -> PrincipalId {
+        self.owner
+    }
+    pub fn task(&self) -> TaskId {
+        self.task
+    }
+    pub fn connection_id(&self) -> &str {
+        &self.id
+    }
+    pub fn dispatch(&self) -> &DispatchToken {
+        &self.dispatch
+    }
 }
 #[derive(Debug, Serialize)]
 pub struct ReviewRecord {
@@ -57,7 +85,7 @@ async fn live(
     authorize_session(tx, owner, task.receipt.session_id, Permission::Execute).await?;
     Ok(task)
 }
-impl Store {
+impl SqliteStore {
     /// Bind after acknowledging the native turn. Reconnection withdraws all old requests.
     pub async fn open_review_connection(
         &self,
@@ -315,7 +343,7 @@ async fn current(
     }
     tasks::record(&row)
 }
-impl Store {
+impl SqliteStore {
     /// Runtime control read, including cancellation after grant revocation. This
     /// opaque handle is never an agent credential and cannot be reconstructed.
     pub async fn current_review_task(&self, connection: &ReviewConnection) -> Result<TaskRecord> {

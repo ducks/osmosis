@@ -1,6 +1,6 @@
 //! Host-local runtime exclusion. SQLite transactions alone do not own a native worker.
 use crate::{
-    Store, StoreError,
+    SqliteStore, StoreError,
     permissions::{authorize, authorize_session},
 };
 use bridge_core::workspace::{Permission, RootIdentity, WorkspaceRoot};
@@ -10,9 +10,17 @@ use sqlx::Row;
 /// Held across recovery, native startup, execution and shutdown. Never unlink the
 /// locked database or serialize this guard. Inspectors and enqueuers need no lock.
 pub struct RuntimeGuard {
-    _file: std::fs::File,
+    _resource: Box<dyn Send + Sync>,
 }
-impl Store {
+impl RuntimeGuard {
+    /// Own a backend lease until this guard is dropped. The resource must enforce exclusion.
+    pub fn from_resource(resource: impl Send + Sync + 'static) -> Self {
+        Self {
+            _resource: Box::new(resource),
+        }
+    }
+}
+impl SqliteStore {
     #[cfg(target_os = "linux")]
     pub fn lock_runtime(&self) -> Result<RuntimeGuard, StoreError> {
         use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -35,7 +43,7 @@ impl Store {
                 "Another local runtime owns this state database",
             )
         })?;
-        Ok(RuntimeGuard { _file: file })
+        Ok(RuntimeGuard::from_resource(file))
     }
     #[cfg(not(target_os = "linux"))]
     pub fn lock_runtime(&self) -> Result<RuntimeGuard, StoreError> {

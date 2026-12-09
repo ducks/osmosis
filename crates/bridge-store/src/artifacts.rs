@@ -1,5 +1,5 @@
 //! Immutable, bounded artifact snapshots stored atomically with their metadata.
-use crate::{Store, StoreError, permissions::authorize_session};
+use crate::{SqliteStore, StoreError, permissions::authorize_session};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use bridge_core::workspace::{MAX_TASK_ARTIFACT_BYTES, Permission, WorkspaceRoot};
 use bridge_protocol::{requests::GetArtifact, *};
@@ -20,7 +20,7 @@ fn metadata(row: &sqlx::sqlite::SqliteRow) -> Result<Artifact> {
         sha256: row.try_get("sha256")?,
     })
 }
-impl Store {
+impl SqliteStore {
     /// Explicit export requested through an authorized task. File IO is bounded,
     /// but currently synchronous: a future server should call this on a dedicated
     /// blocking worker rather than its async request dispatcher.

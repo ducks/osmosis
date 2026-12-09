@@ -15,11 +15,16 @@ use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
     about = "Osmosis local mailbox MCP and operator-controlled native tasks"
 )]
 struct Cli {
+    /// Persistence backend. Unimplemented backends fail without fallback.
+    #[arg(long, global = true, default_value = "sqlite")]
+    storage: String,
     #[command(subcommand)]
     command: Command,
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Report supported operations without opening a database.
+    StorageCapabilities,
     /// Configure or inspect an official managed tunnel to the mailbox.
     Connect {
         #[command(subcommand)]
@@ -119,7 +124,27 @@ async fn main() -> std::process::ExitCode {
                 })),
         )
         .init();
-    match Cli::parse().command {
+    let cli = Cli::parse();
+    let capabilities = match bridge_store::Store::backend_capabilities(&cli.storage) {
+        Ok(capabilities) => capabilities,
+        Err(_) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"error":{
+                "code":"unsupported_operation", "message":"Storage backend is not implemented"
+            }, "available_backends":["sqlite"]})
+            );
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    match cli.command {
+        Command::StorageCapabilities => {
+            println!(
+                "{}",
+                serde_json::json!({"backend":cli.storage,"operations":capabilities})
+            );
+            std::process::ExitCode::SUCCESS
+        }
         Command::Connect { command } => mailbox::report(connect::run(command).await),
         Command::Events { command } => mailbox::report(events::run(command).await),
         Command::Artifacts { command } => mailbox::report(artifacts::run(command).await),

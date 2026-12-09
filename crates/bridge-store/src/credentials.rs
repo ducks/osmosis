@@ -1,6 +1,6 @@
 //! Operator-issued local MCP credentials. These are not OAuth access tokens and
 //! are not accepted by a public HTTP endpoint. Only digests are persisted.
-use crate::{Store, StoreError, permissions::authorize};
+use crate::{SqliteStore, StoreError, permissions::authorize};
 use bridge_core::workspace::Permission;
 use bridge_protocol::*;
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,11 @@ pub struct IssuedCredential {
     secret: String,
 }
 impl IssuedCredential {
+    /// Construct only after the backend atomically authorizes and persists issuance.
+    pub fn from_backend(id: CredentialId, secret: String) -> Self {
+        Self { id, secret }
+    }
+
     pub fn secret(&self) -> &str {
         &self.secret
     }
@@ -110,7 +115,7 @@ pub(crate) async fn authenticate(
         }
     }
 }
-impl Store {
+impl SqliteStore {
     /// Trusted operator only; never expose issuance or revocation to agents.
     pub async fn issue_mailbox_credential(
         &self,

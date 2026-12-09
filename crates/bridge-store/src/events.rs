@@ -1,6 +1,6 @@
 //! Subscription persistence. Callback secrets live only in the private state DB.
 use crate::{
-    Store, StoreError,
+    SqliteStore, StoreError,
     credentials::{MailboxActor, authenticate},
 };
 use bridge_protocol::{ServiceId, WorkspaceId};
@@ -30,7 +30,7 @@ pub struct EventDelivery {
     pub timestamp_ms: i64,
     pub attempt: i64,
 }
-impl Store {
+impl SqliteStore {
     pub async fn save_subscription(
         &self,
         token: &str,
@@ -246,7 +246,7 @@ async fn operator_scope(
     }
     Ok(())
 }
-impl Store {
+impl SqliteStore {
     /// Trusted local administration, not an agent/MCP authorization path. Works after grant revocation.
     pub async fn list_event_subscriptions(
         &self,

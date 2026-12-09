@@ -30,11 +30,11 @@ pub enum StoreError {
     #[error(transparent)]
     Task(#[from] BridgeError),
 }
-pub struct Store {
+pub(crate) struct SqliteStore {
     pool: SqlitePool,
     path: std::path::PathBuf,
 }
-impl Store {
+impl SqliteStore {
     /// Parent directory must already be private and authorized by the local operator.
     pub async fn open(path: &Path) -> Result<Self, StoreError> {
         // Artifact snapshots and prompts are sensitive. Require an already-private
@@ -74,7 +74,7 @@ impl Store {
             path: path.to_path_buf(),
         })
     }
-    pub async fn close(self) {
+    pub async fn close(&self) {
         self.pool.close().await;
     }
     pub async fn register(
@@ -148,3 +148,6 @@ impl Store {
         Ok(row.map(|r| r.get("native_id")))
     }
 }
+
+mod backend;
+pub use backend::{StorageBackend, StorageConfig, StorageOperation, Store};
