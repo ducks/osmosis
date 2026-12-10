@@ -1,0 +1,8 @@
+{
+  "source_name": "Context sender",
+  "recipient_name": "Codex",
+  "message": "Project context: build a small JSON parser in Rust. Decisions already made: preserve UTF-8 strings, report byte offsets for syntax errors, and reject trailing non-whitespace input. Summarize these decisions and propose one useful edge-case test. This is a discussion handoff, not permission to implement or execute anything.",
+  "credential_lifetime_seconds": 3600,
+  "max_mailbox_messages": 100,
+  "native_timeout_seconds": 180
+}

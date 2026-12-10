@@ -1,0 +1,32 @@
+[package]
+name = "bridge-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+bridge-protocol.workspace = true
+bridge-core.workspace = true
+bridge-store.workspace = true
+bridge-mcp.workspace = true
+bridge-adapter-codex.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+rustix.workspace = true
+rmcp = { workspace = true, features = ["client"] }
+tokio.workspace = true
+tracing.workspace = true
+tempfile.workspace = true
+base64.workspace = true
+sha2.workspace = true
+tracing-subscriber.workspace = true
+
+[[bin]]
+name = "bridge"
+path = "src/main.rs"

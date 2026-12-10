@@ -1,0 +1,23 @@
+{
+  "operation": "resume",
+  "request": {
+    "session_id": "20000000-0000-4000-8000-000000000001",
+    "parent_task_id": "00000000-0000-0000-0000-000000000000",
+    "idempotency_key": "review-project-1",
+    "timeout_seconds": 300,
+    "context": {
+      "schema_version": 1,
+      "id": "20000000-0000-4000-8000-000000000003",
+      "parent": "20000000-0000-4000-8000-000000000002",
+      "title": "Review the previous summary",
+      "objective": "Using the previous turn's context, identify the most important unanswered engineering question. Do not modify files.",
+      "reference_material": [],
+      "constraints": ["Do not modify files."],
+      "decisions": [],
+      "open_questions": [],
+      "acceptance_criteria": ["Identify one concrete question."],
+      "provenance": [],
+      "artifacts": []
+    }
+  }
+}

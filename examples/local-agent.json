@@ -1,0 +1,17 @@
+{
+  "state": "./state/bridge.sqlite",
+  "workspace_root": "/absolute/path/to/project",
+  "codex": "codex",
+  "execution_scope": "local_operator_native_permissions",
+  "agent": {
+    "owner": "10000000-0000-4000-8000-000000000001",
+    "workspace_id": "10000000-0000-4000-8000-000000000002",
+    "services": [{ "id": "10000000-0000-4000-8000-000000000003", "name": "Local Codex" }]
+  },
+  "worker": {
+    "poll_ms": 100,
+    "write_timeout_ms": 5000,
+    "interrupt_grace_ms": 5000,
+    "max_events": 10000
+  }
+}

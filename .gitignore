@@ -1,0 +1,7 @@
+/target/
+/result
+/.env
+/.osmosis/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
