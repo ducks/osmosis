@@ -53,6 +53,10 @@ impl Store {
     pub fn capabilities(&self) -> BTreeSet<StorageOperation> {
         self.capabilities.clone()
     }
+    /// Implementation support only; this does not authorize a caller.
+    pub fn supports(&self, operation: StorageOperation) -> bool {
+        self.capabilities.contains(&operation)
+    }
     pub async fn close(self) {
         self.backend.close().await;
     }
@@ -61,7 +65,7 @@ impl Store {
         self.backend.lock_runtime()
     }
     fn require(&self, operation: StorageOperation) -> Result<()> {
-        if self.capabilities.contains(&operation) {
+        if self.supports(operation) {
             Ok(())
         } else {
             Err(BridgeError::unsupported().into())

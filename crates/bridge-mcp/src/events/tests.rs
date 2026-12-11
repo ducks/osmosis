@@ -460,3 +460,41 @@ async fn production_transport_blocks_loopback_and_retry_budget_is_bounded() {
             .is_none()
     );
 }
+
+#[test]
+fn event_setup_rejects_each_missing_storage_operation() {
+    struct Backend(std::collections::BTreeSet<StorageOperation>);
+    #[async_trait::async_trait]
+    impl bridge_store::StorageBackend for Backend {
+        fn name(&self) -> &'static str {
+            "event-capability-fixture"
+        }
+        fn capabilities(&self) -> std::collections::BTreeSet<StorageOperation> {
+            self.0.clone()
+        }
+    }
+    let required = std::collections::BTreeSet::from([
+        StorageOperation::MailboxCredentialScope,
+        StorageOperation::ReadMessagesWithCredential,
+        StorageOperation::SaveSubscription,
+        StorageOperation::RemoveSubscription,
+        StorageOperation::ClaimEvent,
+        StorageOperation::FinishEvent,
+    ]);
+    for missing in &required {
+        let mut operations = required.clone();
+        operations.remove(missing);
+        let result = Events::new(
+            Arc::new(Store::from_backend(Backend(operations))),
+            "fixture-token".into(),
+            "fixture-identity",
+            EventConfig {
+                allowed_callback_hosts: vec!["callback.example".into()],
+            },
+        );
+        assert!(matches!(
+            result,
+            Err("Storage backend does not support the complete mailbox events lifecycle")
+        ));
+    }
+}

@@ -269,6 +269,7 @@ pub async fn initialize(config_path: &Path) -> Result<(), &'static str> {
 
 pub(crate) async fn probe_mailbox(config_path: &Path) -> Result<serde_json::Value, &'static str> {
     use bridge_core::workspace::Permission;
+    use bridge_store::StorageOperation;
     use rmcp::ServiceExt;
     let config: ServeConfig = json_file(config_path)?;
     if config.max_mailbox_messages == 0 || config.max_mailbox_messages > 100_000 {
@@ -282,7 +283,12 @@ pub(crate) async fn probe_mailbox(config_path: &Path) -> Result<serde_json::Valu
         .mailbox_credential_scope(&token, now)
         .await
         .map_err(|_| "Credential is expired, revoked or not authorized")?;
-    if let Some(target) = scope.send_to {
+    let can_send =
+        scope.send_to.is_some() && store.supports(StorageOperation::SendMessageWithCredential);
+    let can_read = scope.can_read && store.supports(StorageOperation::ReadMessagesWithCredential);
+    let storage_backend = store.backend_name();
+    let storage_operations = store.capabilities();
+    if let Some(target) = scope.send_to.filter(|_| can_send) {
         for p in [Permission::Read, Permission::Message] {
             store
                 .check_workspace_grant(scope.owner, target, scope.workspace_id, p)
@@ -325,17 +331,17 @@ pub(crate) async fn probe_mailbox(config_path: &Path) -> Result<serde_json::Valu
         .map(|t| t.name.into_owned())
         .collect();
     let mut expected = std::collections::BTreeSet::new();
-    if scope.can_read {
+    if can_read {
         expected.insert("read_messages".to_owned());
     }
-    if scope.send_to.is_some() {
+    if can_send {
         expected.insert("send_message".to_owned());
     }
     if names != expected {
-        return Err("Mailbox tool capabilities differ from credential scope");
+        return Err("Mailbox tool capabilities differ from backend support and credential scope");
     }
     Ok(
-        serde_json::json!({"tools":names,"workspace_id":scope.workspace_id,"service_id":scope.service_id,"credential_expires_ms":scope.expires_ms,"max_mailbox_messages":config.max_mailbox_messages}),
+        serde_json::json!({"tools":names,"workspace_id":scope.workspace_id,"service_id":scope.service_id,"credential_expires_ms":scope.expires_ms,"max_mailbox_messages":config.max_mailbox_messages,"storage_backend":storage_backend,"storage_operations":storage_operations}),
     )
 }
 pub async fn doctor(config_path: &Path) -> std::process::ExitCode {

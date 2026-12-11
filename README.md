@@ -52,6 +52,8 @@ SQLite stores registrations, native session mappings, task submissions/results, 
 
 Persistence callers use a backend-neutral `Store` handle backed by the `StorageBackend` trait. SQLite is the only built-in implementation today; existing database files and configuration remain compatible. Each backend advertises supported operations, and unsupported calls return structured errors.
 
+MCP exposes only mailbox tools supported by both the selected backend and the credential. Read-only backends therefore advertise reads only. Event setup rejects backends missing any required subscription/delivery operation. Mailbox doctor includes the backend name and supported operations in its report.
+
 ```sh
 bridge --storage sqlite storage-capabilities
 bridge --storage sqlite messages list --state /private/state/bridge.sqlite \

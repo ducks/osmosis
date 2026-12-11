@@ -3,7 +3,7 @@ use bridge_protocol::{
     BridgeError, ErrorCode,
     requests::{ReadMessages, SendMessage},
 };
-use bridge_store::{Store, StoreError, messages::MailboxLimits};
+use bridge_store::{StorageOperation, Store, StoreError, messages::MailboxLimits};
 use futures::StreamExt;
 use rmcp::transport::{async_rw::JsonRpcMessageCodec, sink_stream::SinkStreamTransport};
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt, model::*, service::RequestContext};
@@ -86,8 +86,18 @@ impl MailboxServer {
         Ok(crate::planned_tools()
             .into_iter()
             .filter(|t| match t.name.as_ref() {
-                "send_message" => scope.send_to.is_some(),
-                "read_messages" => scope.can_read,
+                "send_message" => {
+                    scope.send_to.is_some()
+                        && self
+                            .store
+                            .supports(StorageOperation::SendMessageWithCredential)
+                }
+                "read_messages" => {
+                    scope.can_read
+                        && self
+                            .store
+                            .supports(StorageOperation::ReadMessagesWithCredential)
+                }
                 _ => false,
             })
             .map(|mut tool| {

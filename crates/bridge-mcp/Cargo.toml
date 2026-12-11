@@ -31,6 +31,7 @@ ipnet.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 tower.workspace = true
 rmcp = { workspace = true, features = ["client"] }
 bridge-core.workspace = true
