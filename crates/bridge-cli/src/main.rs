@@ -4,6 +4,7 @@ mod connect;
 mod events;
 mod local;
 mod mailbox;
+mod updates;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
@@ -23,6 +24,11 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Configure project subscriptions and publish durable task-result updates.
+    Updates {
+        #[command(subcommand)]
+        command: updates::UpdateCommand,
+    },
     /// Report supported operations without opening a database.
     StorageCapabilities,
     /// Configure or inspect an official managed tunnel to the mailbox.
@@ -145,6 +151,7 @@ async fn main() -> std::process::ExitCode {
             );
             std::process::ExitCode::SUCCESS
         }
+        Command::Updates { command } => mailbox::report(updates::run(command).await),
         Command::Connect { command } => mailbox::report(connect::run(command).await),
         Command::Events { command } => mailbox::report(events::run(command).await),
         Command::Artifacts { command } => mailbox::report(artifacts::run(command).await),

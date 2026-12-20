@@ -1,7 +1,7 @@
 schema_version = 2
 status = "draft"
 what = "Build Osmosis: a service-neutral context and task bridge, initially ChatGPT to local Codex and back."
-why = "Move a project discussion into a native execution harness and carry results and follow-ups across services without replacing their behavior."
+why = "Connect a project once and keep selected context and results current across services while preserving native behavior and explicit execution authority."
 
 [[steps]]
 order = 1
@@ -59,3 +59,10 @@ depends_on = [
     "mcp-and-chatgpt",
     "administration-and-doctor",
 ]
+
+# The next product increment can precede the full remote-execution acceptance run.
+[[steps]]
+order = 10
+spec = "project-updates"
+summary = "Add scoped binding discovery and durable local task-result publication; verify hosted notifications separately."
+depends_on = ["durable-task-lifecycle", "authorization-and-artifacts", "context-and-mailbox"]

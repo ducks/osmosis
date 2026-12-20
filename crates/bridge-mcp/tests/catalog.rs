@@ -16,6 +16,7 @@ fn catalog_is_complete_with_explicit_mutation_hints_and_schemas() {
         "send_message",
         "read_messages",
         "list_artifacts",
+        "get_connection_info",
         "get_artifact",
     ];
     assert_eq!(tools.len(), expected.len());

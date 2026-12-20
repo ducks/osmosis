@@ -1,6 +1,14 @@
 # Implementation status
 
-Branch: `feat/bridge-foundation`. Documentation/spec baseline: `1076912` on `main`.
+## Current summary (2026-12-18)
+
+Reviewed branch: `feat/storage-capability-ingress`, commit `7388ac0`. Formatting, strict Clippy and workspace tests passed during this review.
+
+Hosted ChatGPT mailbox reads and replies through the personal stdio tunnel are now verified. The reply was retrieved through the local operator CLI with matching service attribution and parent/correlation lineage. See [evidence](research/2026-12-16-chatgpt-mailbox-roundtrip.md).
+
+The product direction is a project membrane that keeps selected context current. Credential-scoped connection discovery and opt-in durable task-completion publication are now implemented locally; see [scope and sequence](membrane.md) and `.arf/specs/project-updates.arf`. This does not require enabling remote execution. Live ChatGPT event callbacks, general context synchronization and MCP task execution remain unverified or unimplemented.
+
+The sections below are historical increment reports; their counts and pending integration claims describe their respective checkpoints. Foundation baseline: `1076912`.
 
 ## First increment
 
@@ -150,7 +158,9 @@ See [ADR 0006](adr/0006-local-operator-execution.md), [usage](../examples/local-
 
 Validation: 84 workspace tests passed, with the local CLI test rerun after adding destination-symlink coverage. Formatting, strict Clippy and release compilation passed. See [usage](../examples/local-artifacts.md) and [evidence](research/2026-12-04-local-artifact-retrieval.md). Automatic native artifact discovery/changed-file attribution and remote handlers remain pending.
 
-## Next implementation work
+## Earlier execution roadmap (before the membrane direction)
+
+The current priority is the project-update slice above. The following execution work remains relevant after that slice.
 
 1. Finish contract validation at ingress, including lineage/resource grants and schema-level constraints.
 2. Establish the stronger remote native-policy/isolation boundary and verify a real human approval exchange.
@@ -217,3 +227,25 @@ All 99 workspace tests, formatting, strict Clippy and the workspace release buil
 Mailbox discovery now intersects backend support with authenticated credential scope. A credential's send permission cannot cause a read-only backend to advertise writes, and direct unsupported calls still fail at the storage boundary. Mailbox doctor reports backend identity and operation support and checks the resulting MCP tool list. Event setup rejects any backend lacking credential validation, mailbox reads, subscription persistence/removal, event claiming or delivery completion before starting callback work.
 
 An independent in-memory read-only fixture now serves real MCP exchanges with legacy and modern clients without SQLite. Tests cover non-consuming reads, cross-workspace rejection, unsupported direct writes and live revocation. Each missing event-lifecycle capability is separately checked. All 101 workspace tests, formatting, strict Clippy and the release build pass. This proves the backend boundary works through MCP; it does not implement Postgres or Discourse, or establish hosted ChatGPT connectivity.
+
+
+## Connection binding discovery (2026-12-17)
+
+`get_connection_info` is a read-only MCP tool with empty, strict arguments. It returns the authenticated binding's workspace, inbox recipient, configured outgoing peer, credential/backend read-write support, and configured event-subscription availability. It does not expose owner IDs, token material, paths or global registrations. Every call checks credential expiry/revocation and source grants; destination authorization remains a send-time check. Unsupported backend operations remain unavailable. Display names are deferred because the minimal backend contract supplies binding IDs without registry access.
+
+The tool is shared by stdio and HTTP, included in OAuth tool metadata and mailbox doctor expectations. It explicitly reports automatic project updates and native execution as unavailable. Event support means configuration is present, not that a hosted subscription is active or verified. Existing fourteen planned descriptors plus connection discovery make fifteen catalog entries.
+
+SDK coverage checks sender-only and reader-only credentials, rejected caller-supplied identities, source-grant and credential revocation on open connections, and backend-limited writes. HTTP coverage verifies event-enabled binding discovery. This implements the first step of `docs/membrane.md`; task-completion hooks and automatic publication are still planned.
+
+Validation: `make check`, `make release`, ARF structure validation and `git diff --check` passed. The release mailbox doctor discovered all three live tools against the configured local mailbox. Hosted discovery of the newly added tool still requires a client tool-list refresh.
+
+
+## Project task-result publication (2026-12-18)
+
+Operator-configured project subscriptions now capture terminal task updates atomically, including native/review completion, reconciliation, cancellation, timeout and denied dispatch. A transaction-aware mailbox insertion helper publishes one update and its receipt atomically with renewed authorization, artifact checks and quota enforcement. Concurrent publishers and restart do not duplicate messages. Full mailboxes use bounded exponential retries; denied or disabled publication stops visibly. Routing is immutable and configuration retries cannot re-enable disabled subscriptions.
+
+`bridge updates configure/status/run/disable` manages routes and publication. The separate `updates provision-recipient` command explicitly adds a new destination with read/message grants to an existing workspace, rejecting existing IDs. `run --watch` provides a local polling worker; local task operations also attempt a bounded publication pass. No live route or supervisor is provisioned automatically. Publication is bridge-authored and preserves task/session lineage without exporting prompts. It does not assert that ChatGPT processed a result, and it does not enable notifications on the stdio tunnel. See ADR 0012 and `examples/project-updates.md`.
+
+Five store integration tests cover owner-scoped recipient provisioning without permission restoration, transaction-failure injection, restart/concurrency, terminal paths and uncertainty, quotas, disable/revocation, bounded summaries and artifact authorization. The real CLI subprocess test now verifies two automatically published native-fixture results and no duplicate after retry. These are local fixture tests, not a new real-model or hosted notification trial.
+
+Validation for this increment: all 106 workspace tests, formatting, strict Clippy, workspace release compilation, ARF structural validation and `git diff --check` passed. The release CLI exposes all five update commands. No live project route, hosted notification subscription or background supervisor was activated.

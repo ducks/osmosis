@@ -5,6 +5,7 @@ pub mod credentials;
 pub mod events;
 pub mod messages;
 pub mod permissions;
+pub mod project_updates;
 pub mod runtime;
 pub mod setup;
 pub mod tasks;

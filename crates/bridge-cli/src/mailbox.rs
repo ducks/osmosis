@@ -330,7 +330,7 @@ pub(crate) async fn probe_mailbox(config_path: &Path) -> Result<serde_json::Valu
         .into_iter()
         .map(|t| t.name.into_owned())
         .collect();
-    let mut expected = std::collections::BTreeSet::new();
+    let mut expected = std::collections::BTreeSet::from(["get_connection_info".to_owned()]);
     if can_read {
         expected.insert("read_messages".to_owned());
     }

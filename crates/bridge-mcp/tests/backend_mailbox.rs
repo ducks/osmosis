@@ -131,8 +131,20 @@ async fn legacy_and_modern_clients_use_read_only_backend_without_advertising_wri
             .await
             .unwrap();
         let tools = client.list_tools(None).await.unwrap().tools;
-        assert_eq!(tools.len(), 1);
+        assert_eq!(tools.len(), 2);
         assert_eq!(tools[0].name, "read_messages");
+        let info = client
+            .call_tool(CallToolRequestParams::new("get_connection_info"))
+            .await
+            .unwrap()
+            .structured_content
+            .unwrap();
+        assert_eq!(info["workspace_id"], workspace.to_string());
+        assert_eq!(info["recipient"], service.to_string());
+        assert_eq!(info["send_to"], peer.to_string());
+        assert_eq!(info["can_read"], true);
+        assert_eq!(info["can_send"], false);
+        assert_eq!(info["event_subscriptions_available"], false);
         let read_args = arguments(
             json!({"workspace_id":workspace,"recipient":service,"page":{"limit":10,"cursor":null}}),
         );
@@ -176,6 +188,16 @@ async fn legacy_and_modern_clients_use_read_only_backend_without_advertising_wri
         );
         revoked.store(true, Ordering::SeqCst);
         assert!(client.list_tools(None).await.is_err());
+        let result = client
+            .call_tool(CallToolRequestParams::new("get_connection_info"))
+            .await
+            .unwrap();
+        assert_eq!(result.is_error, Some(true));
+        assert_eq!(
+            result.structured_content.unwrap()["error"]["code"],
+            "unauthenticated"
+        );
+
         let result = client
             .call_tool(CallToolRequestParams::new("read_messages").with_arguments(read_args))
             .await

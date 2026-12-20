@@ -552,6 +552,34 @@ mod tests {
             data["result"]["tools"][0]["_meta"]["securitySchemes"][0]["type"],
             "oauth2"
         );
+        let info_request = serde_json::json!({"jsonrpc":"2.0","id":102,"method":"tools/call","params":{"name":"get_connection_info","arguments":{}}}).to_string();
+        let response = request(
+            &app,
+            Some("valid"),
+            "bridge.example",
+            None,
+            "/mcp",
+            info_request,
+        )
+        .await;
+        let info: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+        assert_eq!(
+            info["result"]["structuredContent"]["workspace_id"],
+            workspace.to_string()
+        );
+        assert_eq!(
+            info["result"]["structuredContent"]["recipient"],
+            service.to_string()
+        );
+        assert_eq!(
+            info["result"]["structuredContent"]["event_subscriptions_available"],
+            true
+        );
+        assert_eq!(
+            info["result"]["structuredContent"]["automatic_project_updates"],
+            false
+        );
         let read = serde_json::json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_messages","arguments":bridge_protocol::requests::ReadMessages { workspace_id: workspace, recipient: service, page: bridge_protocol::requests::Pagination::default() }}}).to_string();
         let response = request(
             &app,

@@ -2,7 +2,8 @@
 //! authorization, atomicity, fencing and idempotency contracts of each operation.
 use crate::{SqliteStore, StoreError};
 use crate::{
-    approvals::*, credentials::*, events::*, messages::*, runtime::RuntimeGuard, setup::*, tasks::*,
+    approvals::*, credentials::*, events::*, messages::*, project_updates::*,
+    runtime::RuntimeGuard, setup::*, tasks::*,
 };
 use bridge_core::workspace::{Permission, WorkspaceRoot};
 use bridge_protocol::{approvals::*, requests::*, *};
@@ -126,6 +127,13 @@ macro_rules! storage_operations {
     }
 }
 storage_operations! {
+    /// Local operator routing only; no grants are created or restored.
+    ConfigureProjectSubscription => configure_project_subscription(owner: PrincipalId, subscription: &ProjectSubscription, now: i64) -> Result<bool>;
+    DisableProjectSubscription => disable_project_subscription(owner: PrincipalId, id: &str, now: i64) -> Result<bool>;
+    ProjectUpdates => project_updates(owner: PrincipalId, id: &str, after: i64, limit: u32) -> Result<ProjectUpdatePage>;
+    /// Atomically publish one due update and record its receipt. Never executes tasks.
+    PublishProjectUpdate => publish_project_update(owner: PrincipalId, workspace: WorkspaceId, source: ServiceId, now: i64, limits: MailboxLimits) -> Result<Option<ProjectUpdate>>;
+
     Register => register(principal: PrincipalId, service: &Service) -> Result<(), StoreError>;
     Service => service(principal: PrincipalId, id: ServiceId) -> Result<Option<Service>, StoreError>;
     MapSession => map_session(principal: PrincipalId, session: &Session, native_id: &str) -> Result<(), StoreError>;
@@ -135,6 +143,8 @@ storage_operations! {
     ConfigureWorkspace => configure_workspace(owner: PrincipalId, id: WorkspaceId, root: &WorkspaceRoot, now: i64) -> Result<()>;
     SetWorkspaceGrant => set_workspace_grant(owner: PrincipalId, workspace: WorkspaceId, service: ServiceId, permission: Permission, enabled: bool, now: i64) -> Result<()>;
     CheckWorkspaceGrant => check_workspace_grant(owner: PrincipalId, service: ServiceId, workspace: WorkspaceId, permission: Permission) -> Result<()>;
+    /// Explicitly add a new destination with read/message grants to an existing workspace.
+    AddMailboxRecipient => add_mailbox_recipient(owner: PrincipalId, workspace: WorkspaceId, service: &MailboxService, now: i64) -> Result<()>;
     /// All IDs and roots must be new. Repeating setup cannot restore revoked grants
     /// or replace an existing service/root. Any conflict rolls back the whole set.
     InitializeMailboxes => initialize_mailboxes(setup: &MailboxSetup, root: &WorkspaceRoot, now: i64) -> Result<(), StoreError>;

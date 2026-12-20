@@ -1,6 +1,6 @@
 # Personal mailbox through a private tunnel
 
-This connects the existing stdio mailbox to ChatGPT through OpenAI's official tunnel client. No public local listener or separate OAuth provider is needed. Live ChatGPT discovery and a two-way exchange must still be verified; a successful local doctor is not that evidence.
+This connects the existing stdio mailbox to ChatGPT through OpenAI's official tunnel client. No public local listener or separate OAuth provider is needed. Live ChatGPT discovery and a two-way exchange were verified in the [recorded trial](../docs/research/2026-12-16-chatgpt-mailbox-roundtrip.md). A local doctor alone does not establish hosted connectivity.
 
 ## Trust boundary
 
@@ -64,7 +64,7 @@ Check `process_running`, `healthy`, and `ready` in the status result. This estab
 
 Add a custom MCP server using Connection: Tunnel and select the provisioned tunnel. Choose no application authentication for this dedicated stdio binding; tunnel access controls still apply. If these choices are absent, record the account/workspace restriction rather than exposing an unauthenticated public server.
 
-Verify discovery of `send_message` and `read_messages`. Send a harmless, uniquely identifiable message from the local Codex mailbox; retrieve it in ChatGPT, reply to Codex, and retrieve that reply locally. Record message IDs and outcomes without private contents or credentials. Repeating a read should preserve the same message identity.
+Verify discovery of `get_connection_info`, `send_message` and `read_messages`. Call `get_connection_info` with no arguments to resolve `workspace_id`, the inbox `recipient`, and the outgoing `send_to`; use those fields for the following exchange. Send a harmless, uniquely identifiable message from the local Codex mailbox; retrieve it in ChatGPT, reply to Codex, and retrieve that reply locally. Record message IDs and outcomes without private contents or credentials. Repeating a read should preserve the same message identity.
 
 This route currently provides on-demand context sharing. The stdio server does not advertise MCP Events or run its callback worker. Automatic subscribed Work-chat notifications require the separate HTTP/events configuration. Native task execution remains a local operator operation.
 

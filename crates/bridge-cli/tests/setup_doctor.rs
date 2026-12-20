@@ -108,7 +108,7 @@ fn fresh_setup_and_scoped_doctor_work_without_internal_provisioning_apis() {
     );
     assert_eq!(
         report["checks"]["tools"],
-        json!(["read_messages", "send_message"])
+        json!(["get_connection_info", "read_messages", "send_message"])
     );
     let output = run(&[
         "credentials",

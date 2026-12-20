@@ -1,0 +1,18 @@
+{
+  "state": "./state/bridge.sqlite",
+  "owner": "10000000-0000-4000-8000-000000000001",
+  "subscription": {
+    "id": "project-results",
+    "workspace_id": "10000000-0000-4000-8000-000000000002",
+    "source_service": "10000000-0000-4000-8000-000000000003",
+    "recipient": "10000000-0000-4000-8000-000000000004",
+    "max_attempts": 5,
+    "retry_delay_ms": 1000,
+    "summary_bytes": 8192
+  },
+  "publication": {
+    "max_mailbox_messages": 1000,
+    "batch_size": 100
+  },
+  "poll_ms": 1000
+}

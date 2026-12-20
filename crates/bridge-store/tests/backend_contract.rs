@@ -85,6 +85,18 @@ async fn independent_backend_dispatches_checks_capabilities_and_preserves_denial
         store.read_messages(PrincipalId::new(), &request).await,
         Err(StoreError::Denied)
     ));
+    unsupported(store.project_updates(owner, "project", 0, 10).await);
+    unsupported(
+        store
+            .publish_project_update(
+                owner,
+                WorkspaceId::new(),
+                ServiceId::new(),
+                0,
+                bridge_store::messages::MailboxLimits::default(),
+            )
+            .await,
+    );
     unsupported(store.recover_inflight(0).await);
     unsupported(store.lock_runtime());
     store.close().await;

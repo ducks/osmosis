@@ -101,7 +101,7 @@ async fn real_sdk_clients_exchange_durable_messages_and_reject_revoked_live_conn
         !send_task.is_finished(),
         "Idle stdio must survive before initialization"
     );
-    let send_client = ().serve(send_io).await.unwrap();
+    let send_client = ClientConfig::default().serve(send_io).await.unwrap();
     let (read_io, server_io) = tokio::io::duplex(65536);
     let (r, w) = tokio::io::split(server_io);
     let server = MailboxServer::new(
@@ -122,13 +122,45 @@ async fn real_sdk_clients_exchange_durable_messages_and_reject_revoked_live_conn
         .await
         .unwrap();
     let tools = send_client.list_tools(None).await.unwrap().tools;
-    assert_eq!(tools.len(), 1);
+    assert_eq!(tools.len(), 2);
     assert_eq!(tools[0].name, "send_message");
     assert!(tools[0].output_schema.is_some());
     assert_eq!(
         read_client.list_tools(None).await.unwrap().tools[0].name,
         "read_messages"
     );
+    for (client, inbox, peer, can_read, can_send) in [
+        (&send_client, source, Some(destination), false, true),
+        (&read_client, destination, None, true, false),
+    ] {
+        let result = client
+            .call_tool(CallToolRequestParams::new("get_connection_info"))
+            .await
+            .unwrap();
+        assert_ne!(result.is_error, Some(true));
+        let info = result.structured_content.unwrap();
+        assert_eq!(
+            info,
+            serde_json::json!({
+                "workspace_id": workspace, "recipient": inbox, "send_to": peer,
+                "can_read": can_read, "can_send": can_send,
+                "event_subscriptions_available": false, "automatic_project_updates": false,
+                "native_execution": false
+            })
+        );
+        for key in ["workspace_id", "recipient", "owner", "token"] {
+            let args =
+                serde_json::Map::from_iter([(key.into(), serde_json::json!(WorkspaceId::new()))]);
+            assert!(
+                client
+                    .call_tool(
+                        CallToolRequestParams::new("get_connection_info").with_arguments(args)
+                    )
+                    .await
+                    .is_err()
+            );
+        }
+    }
     let request = SendMessage {
         workspace_id: workspace,
         recipient: destination,
@@ -206,6 +238,16 @@ async fn real_sdk_clients_exchange_durable_messages_and_reject_revoked_live_conn
         .unwrap();
     assert!(send_client.list_tools(None).await.is_err());
     let result = send_client
+        .call_tool(CallToolRequestParams::new("get_connection_info"))
+        .await
+        .unwrap();
+    assert_eq!(result.is_error, Some(true));
+    assert_eq!(
+        result.structured_content.unwrap()["error"]["code"],
+        "unauthenticated"
+    );
+
+    let result = send_client
         .call_tool(CallToolRequestParams::new("send_message").with_arguments(args))
         .await
         .unwrap();
@@ -214,6 +256,40 @@ async fn real_sdk_clients_exchange_durable_messages_and_reject_revoked_live_conn
         result.structured_content.unwrap()["error"]["code"],
         "unauthenticated"
     );
+    store
+        .set_workspace_grant(
+            owner,
+            workspace,
+            destination,
+            Permission::Read,
+            false,
+            now_ms().unwrap(),
+        )
+        .await
+        .unwrap();
+    let result = read_client
+        .call_tool(CallToolRequestParams::new("get_connection_info"))
+        .await
+        .unwrap();
+    assert_eq!(result.is_error, Some(true));
+    assert!(
+        result
+            .structured_content
+            .unwrap()
+            .get("workspace_id")
+            .is_none()
+    );
+    store
+        .set_workspace_grant(
+            owner,
+            workspace,
+            destination,
+            Permission::Read,
+            true,
+            now_ms().unwrap(),
+        )
+        .await
+        .unwrap();
     send_client.cancel().await.unwrap();
     read_client.cancel().await.unwrap();
     tokio::time::timeout(std::time::Duration::from_secs(2), send_task)

@@ -735,7 +735,7 @@ async fn migrations_upgrade_registry_and_rollback_a_failed_migration() {
     )
     .unwrap();
     std::fs::write(
-        old.join("0007_failure.sql"),
+        old.join("0009_failure.sql"),
         "CREATE TABLE must_rollback(id TEXT); INSERT INTO missing_table VALUES (1);",
     )
     .unwrap();
@@ -757,6 +757,16 @@ async fn migrations_upgrade_registry_and_rollback_a_failed_migration() {
     std::fs::write(
         old.join("0006_approvals.sql"),
         include_str!("../migrations/0006_approvals.sql"),
+    )
+    .unwrap();
+    std::fs::write(
+        old.join("0007_events.sql"),
+        include_str!("../migrations/0007_events.sql"),
+    )
+    .unwrap();
+    std::fs::write(
+        old.join("0008_project_updates.sql"),
+        include_str!("../migrations/0008_project_updates.sql"),
     )
     .unwrap();
     let mut conn = SqliteConnection::connect_with(&options).await.unwrap();
