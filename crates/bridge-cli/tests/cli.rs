@@ -20,7 +20,7 @@ fn schema_export_cannot_be_confused_with_live_tool_availability() {
     assert!(output.status.success());
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(value["operational"], false);
-    assert_eq!(value["tools"].as_array().unwrap().len(), 14);
+    assert_eq!(value["tools"].as_array().unwrap().len(), 15);
 }
 
 #[test]

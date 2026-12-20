@@ -76,6 +76,8 @@ struct Config {
     execution_scope: ExecutionScope,
     #[serde(default)]
     worker: WorkerLimits,
+    #[serde(default)]
+    publication: crate::updates::PublicationConfig,
 }
 fn now() -> Result<i64, &'static str> {
     SystemTime::now()
@@ -142,6 +144,54 @@ async fn validate_session(
         .map_err(|_| "Session is outside the configured service/workspace or its grant was revoked")
 }
 pub async fn run(command: LocalCommand) -> Result<(), &'static str> {
+    let publication_path = match &command {
+        LocalCommand::Start { config, .. }
+        | LocalCommand::Run { config, .. }
+        | LocalCommand::Reconcile { config, .. }
+        | LocalCommand::Cancel { config, .. } => Some(config.clone()),
+        _ => None,
+    };
+    let result = run_command(command).await;
+    // Even an unsuccessful native invocation can have persisted a terminal result
+    // (for example queued expiry). Publication never replaces its execution result.
+    if let Some(path) = publication_path {
+        let publication = async {
+            let config: Config = crate::mailbox::json_file(&path)?;
+            let state = crate::mailbox::resolve(
+                path.parent().unwrap_or_else(|| Path::new(".")),
+                config.state,
+            );
+            if !state.is_file() {
+                return Ok(());
+            }
+            let Some(service) = config.agent.services.first() else {
+                return Ok(());
+            };
+            let store = Store::open(&state)
+                .await
+                .map_err(|_| "Cannot open project update state")?;
+            crate::updates::publish_batch(
+                &store,
+                config.agent.owner,
+                config.agent.workspace_id,
+                service.id,
+                config.publication,
+            )
+            .await?;
+            store.close().await;
+            Ok::<(), &'static str>(())
+        }
+        .await;
+        if let Err(error) = publication {
+            eprintln!(
+                "{}",
+                serde_json::json!({"project_publication_error": error})
+            );
+        }
+    }
+    result
+}
+async fn run_command(command: LocalCommand) -> Result<(), &'static str> {
     let config_path = match &command {
         LocalCommand::Init { config }
         | LocalCommand::Start { config, .. }
@@ -152,6 +202,7 @@ pub async fn run(command: LocalCommand) -> Result<(), &'static str> {
         | LocalCommand::Reconcile { config, .. } => config,
     };
     let mut config: Config = crate::mailbox::json_file(config_path)?;
+    config.publication.validate()?;
     config
         .worker
         .validate()

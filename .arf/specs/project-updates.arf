@@ -1,0 +1,39 @@
+schema_version = 2
+status = "draft"
+what = "Keep a configured project destination updated when local Codex tasks finish."
+why = "Make Osmosis a project membrane without requiring users to compose and retrieve every result manually."
+how = "Expose authenticated connection binding discovery, configure an opt-in project subscription, atomically persist terminal-task outbox records and publish idempotent bounded updates through existing mailbox grants. Reuse supported event delivery for notifications and verify the hosted callback separately."
+backup = "Retain durable updates for on-demand retrieval when hosted notifications are unavailable; report the delivery limitation explicitly."
+
+[context]
+scope = [
+    "Discover only the authenticated binding's workspace, inbox, configured peer and supported update capabilities.",
+    "Keep durable project routing separate from transport callback subscription lifetime.",
+    "Capture terminal transitions atomically, including reconciliation and queued expiry; preserve uncertainty without publishing false completion.",
+    "Retry publication with stable identity after restart, renewed grant checks and bounded backoff; expose pending and stopped delivery.",
+    "Use external configuration for routing and service-specific values; local operator execution is sufficient for this slice.",
+]
+non_goals = ["Remote task execution", "Automatic transcript export", "General workflow language", "Bidirectional state conflict resolution", "Implicit approvals or reply/delegation loops"]
+inputs = "Operator-authorized project routing and durable native task outcomes; neither messages nor notification callbacks grant execution authority."
+outputs = "One logical typed update per task terminal event and configured destination, with authenticated bridge attribution, task/session lineage, bounded summary and authorized artifact references."
+acceptance = [
+    "A connected client resolves its permitted workspace/inbox without copying UUIDs or discovering unauthorized resources.",
+    "A locally started fixture task publishes its result without a manual send_message call.",
+    "Crashes before publication and after send preserve delivery without creating duplicate logical messages.",
+    "Revoked grants and disabled subscriptions prevent new publication; already delivered messages are not falsely described as recalled.",
+    "Hosted callback receipt and subsequent result retrieval have separate evidence; on-demand fallback is visibly identified.",
+    "Unsupported backends fail explicitly and never advertise unavailable hook operations.",
+]
+tests = [
+    "Credential-scoped binding discovery, cross-workspace denial and live revocation.",
+    "Atomic task/outbox commit, terminal-transition coverage, duplicate retries, concurrent claims and restart boundaries.",
+    "Routing disable/revocation races, bounded retry, full mailbox and incomplete artifact grants.",
+    "Real local task completion to durable result message, followed by a separately recorded hosted notification trial.",
+]
+evidence = [
+    "User clarified the long-term goal as a membrane that stays updated, rather than an inbox system.",
+    "docs/membrane.md; docs/research/2026-12-16-chatgpt-mailbox-roundtrip.md.",
+    "Existing task lifecycle, persistent mailbox and HTTP event delivery implementations at 7388ac0.",
+]
+risks = ["Current stdio tunnel does not support the implemented event worker; HTTP hosted callback interoperability remains unverified.", "Delivery receipts do not establish model processing or human review."]
+open_questions = ["Which supported deployment route will carry the first live hosted event subscription?", "What retry/retention defaults should the first project subscription expose?"]

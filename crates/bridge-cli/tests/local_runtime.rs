@@ -42,6 +42,39 @@ async fn operator_cli_runs_persistent_same_session_followups_without_native_over
     let document = json!({"state":"state.sqlite","workspace_root":dir.path(),"codex":fake,"execution_scope":"local_operator_native_permissions","agent":{"owner":owner,"workspace_id":workspace,"services":[{"id":service,"name":"Local fixture"}]}});
     save(&config_path, &document);
     ok(&["local", "init", "--config", config]);
+    // Configure a real project route, then let the native fixture's completions publish automatically.
+    let recipient = ServiceId::new();
+    let updates_path = dir.path().join("updates.json");
+    save(
+        &updates_path,
+        &json!({"state":"state.sqlite","owner":owner,"subscription":{"id":"results","workspace_id":workspace,"source_service":service,"recipient":recipient}}),
+    );
+    let updates_config = updates_path.to_str().unwrap();
+    ok(&[
+        "updates",
+        "provision-recipient",
+        "--config",
+        updates_config,
+        "--name",
+        "Results",
+    ]);
+    assert!(
+        !invoke(&[
+            "updates",
+            "provision-recipient",
+            "--config",
+            updates_config,
+            "--name",
+            "Replacement"
+        ])
+        .status
+        .success()
+    );
+
+    assert_eq!(
+        ok(&["updates", "configure", "--config", updates_config])[0]["enabled"],
+        true
+    );
     let session = json!(SessionId::new());
     let request_path = dir.path().join("request.json");
     let request = request_path.to_str().unwrap();
@@ -98,6 +131,45 @@ async fn operator_cli_runs_persistent_same_session_followups_without_native_over
         );
         previous = Some(receipt["task_id"].clone());
     }
+    let deliveries = ok(&["updates", "status", "--config", updates_config]);
+    assert_eq!(deliveries[0]["published"], 2);
+    assert_eq!(deliveries[0]["pending"], 0);
+    let messages = ok(&[
+        "messages",
+        "list",
+        "--state",
+        dir.path().join("state.sqlite").to_str().unwrap(),
+        "--principal",
+        &owner.to_string(),
+        "--workspace",
+        &workspace.to_string(),
+        "--recipient",
+        &recipient.to_string(),
+    ]);
+    assert_eq!(messages[0]["items"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        messages[0]["items"][1]["task_id"],
+        previous.clone().unwrap()
+    );
+    assert!(
+        messages[0]["items"][1]["body"]["payload"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Early fixture answer")
+    );
+    assert!(messages[0]["items"][1]["sender_service"].is_null());
+    assert_eq!(
+        ok(&["updates", "run", "--config", updates_config])[0]["processed"],
+        0
+    );
+    assert_eq!(
+        ok(&["updates", "disable", "--config", updates_config])[0]["disabled"],
+        true
+    );
+    assert_eq!(
+        ok(&["updates", "configure", "--config", updates_config])[0]["enabled"],
+        false
+    );
     // Use the real CLI and store to attach and download an explicit snapshot.
     let task = previous.as_ref().unwrap().as_str().unwrap();
     let state_path = dir.path().join("state.sqlite");

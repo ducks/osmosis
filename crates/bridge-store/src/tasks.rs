@@ -144,6 +144,9 @@ pub(crate) async fn audit(
 ) -> Result<()> {
     sqlx::query("INSERT INTO audit_events(task_id, owner, action, state, timestamp_ms) VALUES (?, ?, ?, ?, ?)")
         .bind(task.receipt.task_id.to_string()).bind(task.owner.to_string()).bind(action).bind(state_name(state)?).bind(now).execute(&mut **tx).await?;
+    if state.is_terminal() && !task.receipt.state.is_terminal() {
+        crate::project_updates::enqueue(tx, task, state, now).await?;
+    }
     Ok(())
 }
 pub(crate) async fn owned(

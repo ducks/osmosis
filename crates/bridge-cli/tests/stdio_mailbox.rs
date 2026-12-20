@@ -104,7 +104,7 @@ async fn issued_private_credential_drives_real_stdio_mcp_and_revocation() {
         ().serve((child.stdout.take().unwrap(), child.stdin.take().unwrap()))
             .await
             .unwrap();
-    assert_eq!(client.list_tools(None).await.unwrap().tools.len(), 2);
+    assert_eq!(client.list_tools(None).await.unwrap().tools.len(), 3);
     let args=serde_json::json!({"workspace_id":workspace,"recipient":service,"correlation_id":CorrelationId::new(),"session_id":null,"task_id":null,"parent_message_id":null,"body":{"type":"question","payload":{"text":"SECRET_PROMPT_NEVER_LOG"}},"artifacts":[],"idempotency_key":"stdio"}).as_object().unwrap().clone();
     let message = client
         .call_tool(CallToolRequestParams::new("send_message").with_arguments(args.clone()))

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 pub mod approvals;
+pub mod connection;
 pub mod requests;
 pub const SCHEMA_VERSION: u32 = 1;
 pub const MAX_CONTEXT_BYTES: usize = 256 * 1024;

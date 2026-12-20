@@ -37,6 +37,56 @@ impl MailboxSetup {
     }
 }
 impl SqliteStore {
+    /// Explicit local operator action: add a NEW mailbox service to an existing
+    /// workspace. Never overwrite registration or restore revoked grants.
+    pub async fn add_mailbox_recipient(
+        &self,
+        owner: PrincipalId,
+        workspace: WorkspaceId,
+        service: &MailboxService,
+        now: i64,
+    ) -> Result<(), StoreError> {
+        MailboxSetup {
+            owner,
+            workspace_id: workspace,
+            services: vec![service.clone()],
+        }
+        .validate()?;
+        if now < 0 {
+            return Err(BridgeError::invalid("Invalid timestamp").into());
+        }
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let exists: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM workspaces WHERE id=? AND owner=?")
+                .bind(workspace.to_string())
+                .bind(owner.to_string())
+                .fetch_one(&mut *tx)
+                .await?;
+        if exists != 1 {
+            return Err(StoreError::Denied);
+        }
+        let document = Service {
+            id: service.id,
+            owner,
+            name: service.name.clone(),
+            kind: ServiceKind::Service,
+            capabilities: Capabilities::default(),
+        };
+        sqlx::query("INSERT INTO services(id,owner,document) VALUES (?,?,?)")
+            .bind(service.id.to_string())
+            .bind(owner.to_string())
+            .bind(serde_json::to_string(&document)?)
+            .execute(&mut *tx)
+            .await?;
+        for permission in ["read", "message"] {
+            sqlx::query("INSERT INTO workspace_grants(workspace_id,owner,service_id,permission) VALUES (?,?,?,?)")
+                .bind(workspace.to_string()).bind(owner.to_string()).bind(service.id.to_string()).bind(permission).execute(&mut *tx).await?;
+            sqlx::query("INSERT INTO permission_audit(owner,workspace_id,service_id,action,permission,timestamp_ms) VALUES (?,?,?,'grant_added',?,?)")
+                .bind(owner.to_string()).bind(workspace.to_string()).bind(service.id.to_string()).bind(permission).bind(now).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
     /// All IDs and roots must be new. Repeating setup cannot restore revoked grants
     /// or replace an existing service/root. Any conflict rolls back the whole set.
     pub async fn initialize_mailboxes(

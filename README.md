@@ -2,13 +2,13 @@
 
 Move context, tasks, messages, and artifacts between services while preserving each service's native behavior. ChatGPT → local Codex → ChatGPT is the first integration, not the boundary of the core design.
 
-Discuss a project in ChatGPT, send a deliberate context handoff to a Codex thread, retrieve its work, and send follow-up instructions to the same thread. Controlling an existing terminal is not required.
+The long-term goal is a selectively permeable membrane: connect a project once, keep relevant context current across services, and carry results back without manually managing an inbox. Execution and human approval remain explicit. Today, deliberate context handoffs and persistent mailboxes provide the foundation; opt-in local task-result publication is implemented, while general project synchronization remains planned. See [the membrane direction](docs/membrane.md).
 
 ## Current status
 
-The Rust workspace provides durable tasks, workspace grants, artifact snapshots, persistent mailboxes, a local stdio MCP mailbox server, and an operator CLI that runs real Codex tasks and resumes the same native session across processes. A real two-turn continuity test passed. An authenticated HTTP/OAuth mailbox endpoint is implemented, but live ChatGPT/provider/tunnel validation and MCP task execution remain unavailable; local execution explicitly retains Codex's native permission scope rather than claiming remote filesystem isolation.
+The Rust workspace provides durable tasks, workspace grants, artifact snapshots, persistent mailboxes, a local stdio MCP mailbox server, and an operator CLI that runs real Codex tasks and resumes the same native session across processes. A real two-turn continuity test passed. A live bidirectional ChatGPT mailbox exchange through the stdio tunnel is verified. An authenticated HTTP/OAuth mailbox endpoint is implemented, but live OAuth-provider/event-callback validation and MCP task execution remain pending; local execution explicitly retains Codex's native permission scope rather than claiming remote filesystem isolation.
 
-`bridge schema` exports the fourteen planned tools with `operational: false`. `bridge doctor` checks the Codex executable version. Add `--native --workspace PATH` to opt into an app-server handshake, policy assessment and a scoped thread-list probe. The read-only client is pinned to Codex 0.173.0; other versions fail closed. Without `--config`, overall readiness remains false (exit code 1). `doctor --config FILE` instead checks local mailbox readiness, including a real MCP subprocess handshake; it can return success with `scope: "local_mailbox"`. Neither mode submits model prompts or establishes native execution readiness.
+`bridge schema` exports the fifteen tool descriptors with `operational: false`. `bridge doctor` checks the Codex executable version. Add `--native --workspace PATH` to opt into an app-server handshake, policy assessment and a scoped thread-list probe. The read-only client is pinned to Codex 0.173.0; other versions fail closed. Without `--config`, overall readiness remains false (exit code 1). `doctor --config FILE` instead checks local mailbox readiness, including a real MCP subprocess handshake; it can return success with `scope: "local_mailbox"`. Neither mode submits model prompts or establishes native execution readiness.
 
 ## Development
 
@@ -52,6 +52,8 @@ SQLite stores registrations, native session mappings, task submissions/results, 
 
 Persistence callers use a backend-neutral `Store` handle backed by the `StorageBackend` trait. SQLite is the only built-in implementation today; existing database files and configuration remain compatible. Each backend advertises supported operations, and unsupported calls return structured errors.
 
+MCP exposes only mailbox tools supported by both the selected backend and the credential. Read-only backends therefore advertise reads only. Event setup rejects backends missing any required subscription/delivery operation. Mailbox doctor includes the backend name and supported operations in its report.
+
 ```sh
 bridge --storage sqlite storage-capabilities
 bridge --storage sqlite messages list --state /private/state/bridge.sqlite \
@@ -64,7 +66,7 @@ bridge --storage sqlite messages list --state /private/state/bridge.sqlite \
 
 `bridge connect chatgpt --config FILE` automates tunnel creation/reuse, runtime startup and readiness checks using the official tunnel client. Add `--check` to inspect without provisioning. See [connection configuration](examples/chatgpt-connect.json) and the [setup prerequisites](examples/chatgpt-stdio-tunnel.md); credential issuance and ChatGPT attachment are still separate steps.
 
-For personal on-demand sharing, the [stdio tunnel setup](examples/chatgpt-stdio-tunnel.md) connects a dedicated mailbox through the official tunnel client without a separate OAuth provider. All authorized tunnel callers share that mailbox identity. `bridge serve --http --config FILE` instead serves authenticated loopback HTTP; see [HTTP/OAuth setup](examples/chatgpt-setup.md) and [configuration](examples/mailbox-http.json). Sharing the Codex login does not provision either connection. No live ChatGPT connection has been demonstrated yet.
+For personal on-demand sharing, the [stdio tunnel setup](examples/chatgpt-stdio-tunnel.md) connects a dedicated mailbox through the official tunnel client without a separate OAuth provider. All authorized tunnel callers share that mailbox identity. `bridge serve --http --config FILE` instead serves authenticated loopback HTTP; see [HTTP/OAuth setup](examples/chatgpt-setup.md) and [configuration](examples/mailbox-http.json). Sharing the Codex login does not provision either connection. A live ChatGPT read and reply were verified through the stdio tunnel; see [round-trip evidence](docs/research/2026-12-16-chatgpt-mailbox-roundtrip.md).
 
 Optional [MCP inbox events](examples/chatgpt-events.md) can notify a subscribed **Work chat on ChatGPT web**. Subscription persistence and signed delivery are implemented and locally tested; a real ChatGPT callback/response is still unverified. Ordinary Chat mode remains on-demand.
 
@@ -88,6 +90,10 @@ bridge local inspect --config /path/to/local-agent.json --task TASK_UUID
 Submission returns without native execution. Deadlines include queue time. Existing tasks are never automatically replayed. `local cancel` persists interruption intent; `local reconcile` looks for exact native terminal evidence after a lost connection. See [the complete local workflow](examples/local-native-tasks.md) and [real continuity evidence](docs/research/2026-12-04-local-native-runtime.md).
 
 The explicit `local_operator_native_permissions` scope trusts the host operator and retains Codex's native permissions. It does not promise to restrict all native reads/external tools to the project. No local execution command is exposed through MCP or mailbox credentials. Explicit artifact capture/download is available through `bridge artifacts`; automatic native artifact/diff discovery remains pending and task results report changes incomplete.
+
+## Project result subscriptions
+
+Configure a route once to publish future local task results into a destination mailbox automatically. `bridge updates configure/status/run/disable` manages routing and backlog; `run --watch` handles retries without starting Codex. Local task commands perform a bounded publication pass after task operations. See [configuration and recovery](examples/project-updates.md). Routing and publication recheck existing grants. No live routes or background services are installed automatically, and the stdio tunnel still requires on-demand reads in ChatGPT.
 
 ## Local artifact retrieval
 
@@ -136,6 +142,8 @@ bridge serve --stdio --config /private/state/mailbox-server.json
 
 Use [the server configuration example](examples/mailbox-server.json); relative paths resolve against that configuration file. Issuance prints only the credential ID and expiry. The secret is written to a new private file and never supplied as a command-line argument. Configure your local MCP client to launch the `bridge serve` command with those arguments.
 
+Call `get_connection_info` with `{}` to discover this connection's `workspace_id`, inbox `recipient`, and configured outgoing `send_to` before reading or sending messages. It also reports credential/backend read-write support and whether event subscriptions are configured. It accepts no resource IDs, rechecks credential expiry/revocation and source grants on every call, and exposes neither credentials nor owner identity. Destination grants are still checked when sending. This mailbox connection does not itself enable continuous project synchronization or native execution; local result publication is configured separately. The response uses IDs; service display names are not yet included.
+
 The credential allows sending only to `send_to` and reading only its source service's mailbox when `can_read` is true. `send_to: null` disables sending. Each tool call repeats credential and grant checks. To revoke a credential, including on an existing connection:
 
 ```sh
@@ -181,7 +189,7 @@ In the recorded run, Codex successfully read the context, but native policy bloc
 ## Plans and research
 
 - [Implementation status](docs/implementation-status.md): shipped boundaries, verification and next work.
-- [ARF roadmap](.arf/roadmap.arf): nine dependency-ordered implementation specs.
+- [ARF roadmap](.arf/roadmap.arf): dependency-ordered implementation specs.
 - [Service contracts](.arf/specs/service-contracts.arf): service-neutral adapters and context handoffs.
 - [End-to-end acceptance](.arf/specs/real-end-to-end.arf): the real ChatGPT/Codex workflow and evidence requirements.
 - [Interface research](docs/feasibility.md): supported interfaces, overlap, limitations and validation gates.

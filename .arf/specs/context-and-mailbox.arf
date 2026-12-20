@@ -12,7 +12,7 @@ scope = [
     "Delivery status distinguishes stored/available/expired from explicit acknowledgement; reads are nonmutating.",
     "Agent-side mailbox setup is explicit operator configuration and does not rewrite native system instructions.",
 ]
-non_goals = ["ChatGPT wake-up, automatic transcript export, autonomous reply/delegation loops."]
+non_goals = ["Automatic transcript export and autonomous reply/delegation loops. Opt-in notifications are covered by ADR 0008 and project-updates, not this mailbox contract."]
 inputs = "Authorized recipient, task/session lineage, typed message payload and accessible artifact IDs. Reject impersonation, excessive size, cross-owner references and recursive execution attempts."
 outputs = "Durable message receipt and ordered cursor-based mailbox pages. Questions remain messages until a user explicitly submits a follow-up task; they do not grant permissions or wake ChatGPT."
 acceptance = [

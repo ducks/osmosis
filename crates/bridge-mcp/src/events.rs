@@ -1,7 +1,7 @@
 //! Draft MCP Events: opt-in HTTP mailbox notifications, never execution authority.
 mod transport;
 use bridge_protocol::{ServiceId, WorkspaceId};
-use bridge_store::{Store, events::SubscriptionInput};
+use bridge_store::{StorageOperation, Store, events::SubscriptionInput};
 use rmcp::model::{ErrorCode, ErrorData};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -79,6 +79,19 @@ impl Events {
         identity: &str,
         config: EventConfig,
     ) -> Result<Arc<Self>, &'static str> {
+        if [
+            StorageOperation::MailboxCredentialScope,
+            StorageOperation::ReadMessagesWithCredential,
+            StorageOperation::SaveSubscription,
+            StorageOperation::RemoveSubscription,
+            StorageOperation::ClaimEvent,
+            StorageOperation::FinishEvent,
+        ]
+        .into_iter()
+        .any(|operation| !store.supports(operation))
+        {
+            return Err("Storage backend does not support the complete mailbox events lifecycle");
+        }
         if config.allowed_callback_hosts.is_empty()
             || config.allowed_callback_hosts.len() > 16
             || config.allowed_callback_hosts.iter().any(|h| {

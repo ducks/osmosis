@@ -99,9 +99,16 @@ fn fresh_setup_and_scoped_doctor_work_without_internal_provisioning_apis() {
     assert_eq!(report["ready"], true);
     assert_eq!(report["native_execution"], false);
     assert_eq!(report["remote_chatgpt"], false);
+    assert_eq!(report["checks"]["storage_backend"], "sqlite");
+    assert!(
+        report["checks"]["storage_operations"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("send_message_with_credential"))
+    );
     assert_eq!(
         report["checks"]["tools"],
-        json!(["read_messages", "send_message"])
+        json!(["get_connection_info", "read_messages", "send_message"])
     );
     let output = run(&[
         "credentials",

@@ -153,106 +153,8 @@ impl SqliteStore {
         now: i64,
         limits: MailboxLimits,
     ) -> Result<Message> {
-        if limits.max_messages == 0 || limits.max_messages > 100_000 {
-            return Err(BridgeError::invalid("Invalid mailbox quota").into());
-        }
-        request.validate()?;
-        if now < 0 {
-            return Err(BridgeError::invalid("Invalid timestamp").into());
-        }
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let (owner, sender_service) = authenticate(
-            &mut tx,
-            actor,
-            request.workspace_id,
-            request.recipient,
-            true,
-            now,
-        )
-        .await?;
-        authorize(
-            &mut tx,
-            owner,
-            request.recipient,
-            request.workspace_id,
-            Permission::Message,
-        )
-        .await?;
-        authorize(
-            &mut tx,
-            owner,
-            request.recipient,
-            request.workspace_id,
-            Permission::Read,
-        )
-        .await?;
-        references(&mut tx, owner, request).await?;
-        let canonical = match sender_service {
-            Some(service) => serde_json::to_vec(
-                &serde_json::json!({"sender_service":service,"request":request}),
-            )?,
-            None => serde_json::to_vec(&serde_json::to_value(request)?)?,
-        };
-        let key = match sender_service {
-            Some(service) => format!(
-                "service:{service}:{:x}",
-                Sha256::digest(request.idempotency_key.as_bytes())
-            ),
-            None => request.idempotency_key.clone(),
-        };
-        let hash = format!("{:x}", Sha256::digest(canonical));
-        if let Some(row) = sqlx::query(
-            "SELECT request_hash,document FROM messages WHERE owner=? AND idempotency_key=?",
-        )
-        .bind(owner.to_string())
-        .bind(&key)
-        .fetch_optional(&mut *tx)
-        .await?
-        {
-            if row.try_get::<String, _>("request_hash")? != hash {
-                return Err(BridgeError::new(
-                    ErrorCode::IdempotencyConflict,
-                    "Message key was used for different content",
-                )
-                .into());
-            }
-            let message = serde_json::from_str(&row.try_get::<String, _>("document")?)?;
-            tx.commit().await?;
-            return Ok(message);
-        }
-        let count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM messages WHERE owner=? AND workspace_id=? AND recipient=?",
-        )
-        .bind(owner.to_string())
-        .bind(request.workspace_id.to_string())
-        .bind(request.recipient.to_string())
-        .fetch_one(&mut *tx)
-        .await?;
-        if count >= i64::from(limits.max_messages) {
-            return Err(
-                BridgeError::new(ErrorCode::QueueFull, "Mailbox storage limit reached").into(),
-            );
-        }
-        let message = Message {
-            schema_version: SCHEMA_VERSION,
-            workspace_id: request.workspace_id,
-            id: MessageId::new(),
-            correlation_id: request.correlation_id,
-            sender: owner,
-            sender_service,
-            recipient: request.recipient,
-            session_id: request.session_id,
-            task_id: request.task_id,
-            parent_message_id: request.parent_message_id,
-            timestamp_ms: now as u64,
-            body: request.body.clone(),
-            artifacts: request.artifacts.clone(),
-            delivery_status: DeliveryStatus::Available,
-        };
-        sqlx::query("INSERT INTO messages(id,owner,workspace_id,recipient,idempotency_key,request_hash,document) VALUES (?,?,?,?,?,?,?)")
-            .bind(message.id.to_string()).bind(owner.to_string()).bind(request.workspace_id.to_string()).bind(request.recipient.to_string()).bind(&key).bind(hash).bind(serde_json::to_string(&message)?).execute(&mut *tx).await?;
-        sqlx::query("INSERT INTO message_audit(message_id,owner,action,timestamp_ms) VALUES (?,?,'message_stored',?)")
-            .bind(message.id.to_string()).bind(owner.to_string()).bind(now).execute(&mut *tx).await?;
+        let message = send_in_transaction(&mut tx, actor, request, now, limits).await?;
         tx.commit().await?;
         Ok(message)
     }
@@ -349,4 +251,111 @@ impl SqliteStore {
                     .into(),
         })
     }
+}
+
+/// Shared atomic insertion for ordinary sends and the local project outbox.
+pub(crate) async fn send_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    actor: MailboxActor<'_>,
+    request: &SendMessage,
+    now: i64,
+    limits: MailboxLimits,
+) -> Result<Message> {
+    if limits.max_messages == 0 || limits.max_messages > 100_000 {
+        return Err(BridgeError::invalid("Invalid mailbox quota").into());
+    }
+    request.validate()?;
+    if now < 0 {
+        return Err(BridgeError::invalid("Invalid timestamp").into());
+    }
+    let (owner, sender_service) = authenticate(
+        tx,
+        actor,
+        request.workspace_id,
+        request.recipient,
+        true,
+        now,
+    )
+    .await?;
+    authorize(
+        tx,
+        owner,
+        request.recipient,
+        request.workspace_id,
+        Permission::Message,
+    )
+    .await?;
+    authorize(
+        tx,
+        owner,
+        request.recipient,
+        request.workspace_id,
+        Permission::Read,
+    )
+    .await?;
+    references(tx, owner, request).await?;
+    let canonical = match sender_service {
+        Some(service) => {
+            serde_json::to_vec(&serde_json::json!({"sender_service":service,"request":request}))?
+        }
+        None => serde_json::to_vec(&serde_json::to_value(request)?)?,
+    };
+    let key = match sender_service {
+        Some(service) => format!(
+            "service:{service}:{:x}",
+            Sha256::digest(request.idempotency_key.as_bytes())
+        ),
+        None => request.idempotency_key.clone(),
+    };
+    let hash = format!("{:x}", Sha256::digest(canonical));
+    if let Some(row) = sqlx::query(
+        "SELECT request_hash,document FROM messages WHERE owner=? AND idempotency_key=?",
+    )
+    .bind(owner.to_string())
+    .bind(&key)
+    .fetch_optional(&mut **tx)
+    .await?
+    {
+        if row.try_get::<String, _>("request_hash")? != hash {
+            return Err(BridgeError::new(
+                ErrorCode::IdempotencyConflict,
+                "Message key was used for different content",
+            )
+            .into());
+        }
+        let message = serde_json::from_str(&row.try_get::<String, _>("document")?)?;
+        return Ok(message);
+    }
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM messages WHERE owner=? AND workspace_id=? AND recipient=?",
+    )
+    .bind(owner.to_string())
+    .bind(request.workspace_id.to_string())
+    .bind(request.recipient.to_string())
+    .fetch_one(&mut **tx)
+    .await?;
+    if count >= i64::from(limits.max_messages) {
+        return Err(BridgeError::new(ErrorCode::QueueFull, "Mailbox storage limit reached").into());
+    }
+    let message = Message {
+        schema_version: SCHEMA_VERSION,
+        workspace_id: request.workspace_id,
+        id: MessageId::new(),
+        correlation_id: request.correlation_id,
+        sender: owner,
+        sender_service,
+        recipient: request.recipient,
+        session_id: request.session_id,
+        task_id: request.task_id,
+        parent_message_id: request.parent_message_id,
+        timestamp_ms: now as u64,
+        body: request.body.clone(),
+        artifacts: request.artifacts.clone(),
+        delivery_status: DeliveryStatus::Available,
+    };
+    sqlx::query("INSERT INTO messages(id,owner,workspace_id,recipient,idempotency_key,request_hash,document) VALUES (?,?,?,?,?,?,?)")
+            .bind(message.id.to_string()).bind(owner.to_string()).bind(request.workspace_id.to_string()).bind(request.recipient.to_string()).bind(&key).bind(hash).bind(serde_json::to_string(&message)?).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO message_audit(message_id,owner,action,timestamp_ms) VALUES (?,?,'message_stored',?)")
+            .bind(message.id.to_string()).bind(owner.to_string()).bind(now).execute(&mut **tx).await?;
+    Ok(message)
 }

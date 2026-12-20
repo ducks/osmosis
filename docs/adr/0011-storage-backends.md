@@ -8,6 +8,10 @@ Keep `bridge-store::Store` as the caller-facing handle, but delegate its operati
 
 Backends advertise a typed set of `StorageOperation` values. The handle captures that set when constructed and rejects unadvertised operations before invoking the implementation. Every optional trait operation also defaults to `UnsupportedOperation`, so an incomplete backend cannot simulate success merely by advertising a capability. Capabilities describe implementation support, not caller permissions; authorization must still be enforced for every call.
 
+MCP mailbox tool discovery intersects backend operation support with the authenticated credential scope. A read-only backend does not advertise `send_message`, even when the credential would otherwise permit sending. Direct calls to unsupported tools remain rejected at the store boundary. Mailbox doctor reports backend identity and operation support alongside the actual MCP tool list.
+
+Opt-in MCP Events require credential validation, mailbox reads, subscription save/removal, event claims and completion. Event construction rejects an incomplete backend before callback validation or worker startup. Capability checks cannot prove an implementation honors its contract; backend contract tests remain required.
+
 `Store::from_backend` accepts independently implemented backends. `Store::open_config` provides typed built-in configuration; SQLite is currently the only built-in variant. `Store::open(path)` remains the compatible SQLite default. The CLI accepts `--storage sqlite` and exposes `storage-capabilities` without opening a database. Unsupported backend names fail with a structured error before command execution. Existing CLI state/config paths retain their meaning; `--output` is not a storage selector and is not introduced here.
 
 Opaque backend-issued credentials, review connections and fencing tokens have explicit constructors/accessors for independent implementations. A runtime guard can own a backend lease resource instead of requiring a local file. These values grant no authority by themselves: the backend must validate ownership, current grants and fencing state on every use. Runtime exclusion must remain valid for the entire guard lifetime; a future distributed implementation cannot advertise it on the strength of a best-effort local mutex.
@@ -24,6 +28,8 @@ Opaque backend-issued credentials, review connections and fencing tokens have ex
 - Backend failures must be mapped to sanitized store/protocol errors. Do not put DSNs, tokens, prompts or raw service responses in error messages.
 
 The existing SQLite contract/security/recovery tests now exercise the dispatch boundary. A separately implemented read-only test backend demonstrates injection, capability enforcement, denied access and close behavior without opening SQLite. Another test verifies that an advertised but unimplemented operation still fails.
+
+A real SDK integration also runs the MCP mailbox against an independent in-memory read-only fixture, without SQLite. Both legacy and modern clients discover only reads, retrieve the same message without consuming it, receive denial for cross-workspace reads and unsupported writes, and lose access after live credential revocation. This is a backend integration test, not a production archive implementation.
 
 ## Postgres and Discourse
 

@@ -1,7 +1,7 @@
 //! Planned full catalog and a credential-scoped local mailbox MCP server.
 pub mod http;
 pub mod mailbox;
-use bridge_protocol::{requests::*, *};
+use bridge_protocol::{connection::*, requests::*, *};
 use rmcp::model::{Tool, ToolAnnotations};
 use schemars::{JsonSchema, schema_for};
 
@@ -82,6 +82,11 @@ pub fn planned_tools() -> Vec<Tool> {
         tool::<ListArtifacts, Page<Artifact>>(
             "list_artifacts",
             "List authorized task artifact metadata",
+            true,
+        ),
+        tool::<GetConnectionInfo, ConnectionInfo>(
+            "get_connection_info",
+            "Discover this authenticated connection’s workspace, inbox recipient and outgoing peer. Call before reading or sending messages when IDs are unknown. Does not grant permissions or execute tasks.",
             true,
         ),
         tool::<GetArtifact, ArtifactChunk>(
