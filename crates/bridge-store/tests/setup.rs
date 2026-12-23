@@ -116,3 +116,91 @@ fn setup_rejects_ambiguous_or_unbounded_service_definitions() {
     setup.services[0].name = "\nspoof".into();
     assert!(setup.validate().is_err());
 }
+
+#[tokio::test]
+async fn local_agent_attachment_requires_owned_matching_root_and_fresh_service() {
+    let temp = private_temp();
+    let other = private_temp();
+    let store = Store::open(&temp.path().join("state.sqlite"))
+        .await
+        .unwrap();
+    let root = WorkspaceRoot::open(temp.path()).unwrap();
+    let owner = PrincipalId::new();
+    let workspace = WorkspaceId::new();
+    store
+        .configure_workspace(owner, workspace, &root, 0)
+        .await
+        .unwrap();
+    let mut setup = MailboxSetup {
+        owner,
+        workspace_id: workspace,
+        services: vec![MailboxService {
+            id: ServiceId::new(),
+            name: "Local agent".into(),
+        }],
+    };
+    assert!(
+        store
+            .initialize_local_agent_in_workspace(
+                &setup,
+                &WorkspaceRoot::open(other.path()).unwrap(),
+                1
+            )
+            .await
+            .is_err()
+    );
+    setup.owner = PrincipalId::new();
+    assert!(
+        store
+            .initialize_local_agent_in_workspace(&setup, &root, 1)
+            .await
+            .is_err()
+    );
+    setup.owner = owner;
+    assert!(
+        store
+            .service(owner, setup.services[0].id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    store
+        .initialize_local_agent_in_workspace(&setup, &root, 1)
+        .await
+        .unwrap();
+    let id = setup.services[0].id;
+    assert_eq!(
+        store.service(owner, id).await.unwrap().unwrap().kind,
+        ServiceKind::Agent
+    );
+    for p in [Permission::Read, Permission::Execute] {
+        store
+            .check_workspace_grant(owner, id, workspace, p)
+            .await
+            .unwrap();
+    }
+    for p in [Permission::Message, Permission::Artifact] {
+        assert!(
+            store
+                .check_workspace_grant(owner, id, workspace, p)
+                .await
+                .is_err()
+        );
+    }
+    store
+        .set_workspace_grant(owner, workspace, id, Permission::Execute, false, 2)
+        .await
+        .unwrap();
+    assert!(
+        store
+            .initialize_local_agent_in_workspace(&setup, &root, 3)
+            .await
+            .is_err()
+    );
+    assert!(
+        store
+            .check_workspace_grant(owner, id, workspace, Permission::Execute)
+            .await
+            .is_err()
+    );
+}

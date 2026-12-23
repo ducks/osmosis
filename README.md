@@ -93,7 +93,7 @@ The explicit `local_operator_native_permissions` scope trusts the host operator 
 
 ## Project result subscriptions
 
-Configure a route once to publish future local task results into a destination mailbox automatically. `bridge updates configure/status/run/disable` manages routing and backlog; `run --watch` handles retries without starting Codex. Local task commands perform a bounded publication pass after task operations. See [configuration and recovery](examples/project-updates.md). Routing and publication recheck existing grants. No live routes or background services are installed automatically, and the stdio tunnel still requires on-demand reads in ChatGPT.
+Configure a route once to publish future local task results into a destination mailbox automatically. `bridge updates configure/status/run/disable` manages routing and backlog; `run --watch` handles retries without starting Codex. Local task commands perform a bounded publication pass after task operations. A real native task, automatic publication and hosted result retrieval were verified in the [live project trial](docs/research/2026-12-23-project-subscription-live-check.md). See [configuration and recovery](examples/project-updates.md). Routing and publication recheck existing grants. No live routes or background services are installed automatically, and the stdio tunnel still requires on-demand reads in ChatGPT.
 
 ## Local artifact retrieval
 

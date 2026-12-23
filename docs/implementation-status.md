@@ -249,3 +249,10 @@ Operator-configured project subscriptions now capture terminal task updates atom
 Five store integration tests cover owner-scoped recipient provisioning without permission restoration, transaction-failure injection, restart/concurrency, terminal paths and uncertainty, quotas, disable/revocation, bounded summaries and artifact authorization. The real CLI subprocess test now verifies two automatically published native-fixture results and no duplicate after retry. These are local fixture tests, not a new real-model or hosted notification trial.
 
 Validation for this increment: all 106 workspace tests, formatting, strict Clippy, workspace release compilation, ARF structural validation and `git diff --check` passed. The release CLI exposes all five update commands. No live project route, hosted notification subscription or background supervisor was activated.
+
+
+## Live Osmosis project subscription (2026-12-23)
+
+Configured a fresh local execution agent and an enabled `osmosis-task-results` route in the existing Osmosis mailbox workspace. A real Codex 0.173.0 README-summary task succeeded and its result was automatically published once, then retrieved through the connected hosted Osmosis tool. See [live evidence](research/2026-12-23-project-subscription-live-check.md). No hosted callback or background supervisor was enabled.
+
+`bridge local init --existing-workspace` now attaches a new agent to an existing owner/workspace after verifying the stored filesystem identity. Registration conflicts never overwrite services or restore grants. All 107 workspace tests, formatting, strict Clippy and the release build passed.

@@ -149,6 +149,7 @@ storage_operations! {
     /// or replace an existing service/root. Any conflict rolls back the whole set.
     InitializeMailboxes => initialize_mailboxes(setup: &MailboxSetup, root: &WorkspaceRoot, now: i64) -> Result<(), StoreError>;
     /// Explicit local operator provisioning. Does not authorize remote delegation.
+    InitializeLocalAgentInWorkspace => initialize_local_agent_in_workspace(setup: &MailboxSetup, root: &WorkspaceRoot, now: i64) -> Result<(), StoreError>;
     InitializeLocalAgent => initialize_local_agent(setup: &MailboxSetup, root: &WorkspaceRoot, now: i64) -> Result<(), StoreError>;
     /// Trusted operator only; never expose issuance or revocation to agents.
     IssueMailboxCredential => issue_mailbox_credential(scope: &CredentialScope, now: i64) -> Result<IssuedCredential>;

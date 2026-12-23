@@ -95,8 +95,15 @@ impl SqliteStore {
         root: &WorkspaceRoot,
         now: i64,
     ) -> Result<(), StoreError> {
-        self.initialize_services(setup, root, now, ServiceKind::Service, &["read", "message"])
-            .await
+        self.initialize_services(
+            setup,
+            root,
+            now,
+            ServiceKind::Service,
+            &["read", "message"],
+            false,
+        )
+        .await
     }
     /// Explicit local operator provisioning. Does not authorize remote delegation.
     pub async fn initialize_local_agent(
@@ -108,8 +115,36 @@ impl SqliteStore {
         if setup.services.len() != 1 {
             return Err(BridgeError::invalid("Local setup requires one service").into());
         }
-        self.initialize_services(setup, root, now, ServiceKind::Agent, &["read", "execute"])
-            .await
+        self.initialize_services(
+            setup,
+            root,
+            now,
+            ServiceKind::Agent,
+            &["read", "execute"],
+            false,
+        )
+        .await
+    }
+    /// Register a NEW local agent in an existing, identity-checked workspace.
+    /// Existing service IDs conflict; no existing grants are restored.
+    pub async fn initialize_local_agent_in_workspace(
+        &self,
+        setup: &MailboxSetup,
+        root: &WorkspaceRoot,
+        now: i64,
+    ) -> Result<(), StoreError> {
+        if setup.services.len() != 1 {
+            return Err(BridgeError::invalid("Local setup requires one service").into());
+        }
+        self.initialize_services(
+            setup,
+            root,
+            now,
+            ServiceKind::Agent,
+            &["read", "execute"],
+            true,
+        )
+        .await
     }
     async fn initialize_services(
         &self,
@@ -118,6 +153,7 @@ impl SqliteStore {
         now: i64,
         kind: ServiceKind,
         permissions: &[&str],
+        existing_workspace: bool,
     ) -> Result<(), StoreError> {
         setup.validate()?;
         if now < 0 {
@@ -125,7 +161,24 @@ impl SqliteStore {
         }
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let identity = root.identity();
-        sqlx::query(
+        if existing_workspace {
+            use sqlx::Row;
+            let row = sqlx::query(
+                "SELECT root_path,root_device,root_inode FROM workspaces WHERE id=? AND owner=?",
+            )
+            .bind(setup.workspace_id.to_string())
+            .bind(setup.owner.to_string())
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StoreError::Denied)?;
+            if row.try_get::<String, _>("root_path")? != identity.path
+                || row.try_get::<String, _>("root_device")? != identity.device
+                || row.try_get::<String, _>("root_inode")? != identity.inode
+            {
+                return Err(StoreError::Denied);
+            }
+        } else {
+            sqlx::query(
             "INSERT INTO workspaces(id,owner,root_path,root_device,root_inode) VALUES (?,?,?,?,?)",
         )
         .bind(setup.workspace_id.to_string())
@@ -135,8 +188,9 @@ impl SqliteStore {
         .bind(&identity.inode)
         .execute(&mut *tx)
         .await?;
-        sqlx::query("INSERT INTO permission_audit(owner,workspace_id,action,timestamp_ms) VALUES (?,?,'workspace_configured',?)")
+            sqlx::query("INSERT INTO permission_audit(owner,workspace_id,action,timestamp_ms) VALUES (?,?,'workspace_configured',?)")
             .bind(setup.owner.to_string()).bind(setup.workspace_id.to_string()).bind(now).execute(&mut *tx).await?;
+        }
         for service in &setup.services {
             let document = Service {
                 id: service.id,

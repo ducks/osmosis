@@ -17,6 +17,9 @@ pub enum LocalCommand {
     Init {
         #[arg(long)]
         config: PathBuf,
+        /// Add a new local agent to an existing owner/workspace with a matching root.
+        #[arg(long)]
+        existing_workspace: bool,
     },
     /// Create a native session and execute its first delegate request on one connection.
     Start {
@@ -193,7 +196,7 @@ pub async fn run(command: LocalCommand) -> Result<(), &'static str> {
 }
 async fn run_command(command: LocalCommand) -> Result<(), &'static str> {
     let config_path = match &command {
-        LocalCommand::Init { config }
+        LocalCommand::Init { config, .. }
         | LocalCommand::Start { config, .. }
         | LocalCommand::Submit { config, .. }
         | LocalCommand::Run { config, .. }
@@ -224,7 +227,13 @@ async fn run_command(command: LocalCommand) -> Result<(), &'static str> {
     if config.codex.components().count() > 1 {
         config.codex = crate::mailbox::resolve(base, config.codex);
     }
-    if matches!(command, LocalCommand::Init { .. }) {
+    if matches!(
+        command,
+        LocalCommand::Init {
+            existing_workspace: false,
+            ..
+        }
+    ) {
         let parent = config.state.parent().ok_or("State directory required")?;
         if !parent.exists() {
             use std::os::unix::fs::DirBuilderExt;
@@ -272,10 +281,22 @@ async fn run_command(command: LocalCommand) -> Result<(), &'static str> {
         let _guard = store
             .lock_runtime()
             .map_err(|_| "Another runtime owns this state")?;
-        store
-            .initialize_local_agent(&config.agent, &root, now()?)
-            .await
-            .map_err(|_| "Local setup conflicts with existing state or is invalid")?;
+        if matches!(
+            command,
+            LocalCommand::Init {
+                existing_workspace: true,
+                ..
+            }
+        ) {
+            store
+                .initialize_local_agent_in_workspace(&config.agent, &root, now()?)
+                .await
+        } else {
+            store
+                .initialize_local_agent(&config.agent, &root, now()?)
+                .await
+        }
+        .map_err(|_| "Local setup conflicts with existing state or workspace identity")?;
         return output(
             &serde_json::json!({"owner":owner,"workspace_id":config.agent.workspace_id,"agent_id":config.agent.services[0].id,"execution_scope":"local_operator_native_permissions","remote_execution":false}),
         );

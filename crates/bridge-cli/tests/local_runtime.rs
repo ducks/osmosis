@@ -41,7 +41,18 @@ async fn operator_cli_runs_persistent_same_session_followups_without_native_over
     let config = config_path.to_str().unwrap();
     let document = json!({"state":"state.sqlite","workspace_root":dir.path(),"codex":fake,"execution_scope":"local_operator_native_permissions","agent":{"owner":owner,"workspace_id":workspace,"services":[{"id":service,"name":"Local fixture"}]}});
     save(&config_path, &document);
-    ok(&["local", "init", "--config", config]);
+    let mailbox_setup = dir.path().join("mailbox-setup.json");
+    save(
+        &mailbox_setup,
+        &json!({"state":"state.sqlite","workspace_root":dir.path(),"mailboxes":{"owner":owner,"workspace_id":workspace,"services":[{"id":ServiceId::new(),"name":"Existing mailbox"}]}}),
+    );
+    ok(&["init", "--config", mailbox_setup.to_str().unwrap()]);
+    ok(&["local", "init", "--config", config, "--existing-workspace"]);
+    assert!(
+        !invoke(&["local", "init", "--config", config, "--existing-workspace"])
+            .status
+            .success()
+    );
     // Configure a real project route, then let the native fixture's completions publish automatically.
     let recipient = ServiceId::new();
     let updates_path = dir.path().join("updates.json");

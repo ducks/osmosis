@@ -42,3 +42,6 @@ bridge local reconcile --config /path/to/local-agent.json --task TASK_UUID
 ```
 
 This checks a bounded native history window for the exact recorded turn. It never matches by prompt/timestamp, fabricates completion, or resubmits a task. Missing native identity, missing terminal evidence, or unsupported history keeps the uncertainty unresolved. Results currently report `changes_complete: false`; automatic native artifact/diff discovery is still pending. Explicit snapshots can be attached and downloaded through the [artifact workflow](local-artifacts.md). ChatGPT HTTP/OAuth and remote task tools remain unavailable.
+
+
+To add a new local execution agent to a workspace already provisioned for mailboxes, retain its owner, workspace ID, root and state path, choose a fresh agent service ID, then run `bridge local init --config FILE --existing-workspace`. This verifies the stored root identity and adds read/execute grants only for the new agent. It neither overwrites existing services nor restores revoked grants. Omit the flag for a fresh workspace.
