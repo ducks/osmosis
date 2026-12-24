@@ -3,6 +3,7 @@ dev:
 	cargo run --locked -p bridge-cli -- --help
 test:
 	cargo test --workspace --locked
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
 fmt:
 	cargo fmt --all
 fmt-check:

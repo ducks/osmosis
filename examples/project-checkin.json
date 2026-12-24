@@ -1,0 +1,9 @@
+{
+  "bridge_binary": "/absolute/path/to/bridge",
+  "agent_config": "local-agent.json",
+  "updates_config": "project-updates.json",
+  "request_template": "project-checkin-request.json",
+  "run_directory": "checkin-runs",
+  "timezone": "America/Los_Angeles",
+  "scheduled_time": "09:00"
+}
